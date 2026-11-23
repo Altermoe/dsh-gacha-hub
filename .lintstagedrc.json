@@ -1,0 +1,4 @@
+{
+  "*": "prettier --write --ignore-unknown",
+  "*.{ts,tsx,js,mjs,cjs}": "node scripts/typecheck-staged.mjs"
+}

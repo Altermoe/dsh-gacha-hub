@@ -1,0 +1,4 @@
+- insert:
+    - id: gacha-hub
+      name: dsh-gacha-hub
+      config: {}

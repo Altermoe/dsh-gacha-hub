@@ -1,0 +1,8 @@
+minimumReleaseAge: 10080
+allowBuilds:
+  esbuild: true
+overrides:
+  argue-cli: 3.2.0
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/cordis@4.2.0-alpha.1'
+  - '@deepseek-ai/cosmokit@1.10.0-alpha.1'

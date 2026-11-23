@@ -1,0 +1,11 @@
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M10 12.5H26C27.1046 12.5 28 13.3954 28 14.5V26.5C28 27.6046 27.1046 28.5 26 28.5H10C8.89543 28.5 8 27.6046 8 26.5V14.5C8 13.3954 8.89543 12.5 10 12.5Z" stroke="url(#gacha-hub-body)" stroke-width="2.5" />
+  <path d="M11 12.5V10.5C11 8.84315 12.3431 7.5 14 7.5H22C23.6569 7.5 25 8.84315 25 10.5V12.5M13 18H23M18 18V24" stroke="#658EFF" stroke-width="2.5" stroke-linecap="round" />
+  <circle cx="18" cy="18" r="3" fill="#41BFA0" />
+  <defs>
+    <linearGradient id="gacha-hub-body" x1="8" y1="8" x2="28" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#41BFA0" />
+      <stop offset="1" stop-color="#658EFF" />
+    </linearGradient>
+  </defs>
+</svg>
