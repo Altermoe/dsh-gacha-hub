@@ -3,8 +3,9 @@
 ## 当前边界
 
 Gacha Hub 是一个独立的 DSH Host 插件 bundle。`cordis.patch.yml` 将插件行 `gacha-hub`
-指向包入口，`src/index.ts` 是唯一的 Host 入口。当前 `apply()`
-不注册服务、工具、事件或 UI，因此安装基础包不会提供实际抽卡能力。
+指向包入口。Host 入口 `src/index.ts` 定义侧栏默认页和历史条数的运行时配置。
+Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.pane.tab` 内容和插件管理器的配置页。
+配置页使用 DSH 提供的写入接口，示例记录、导入状态与账号变更均由 Client 管理。
 
 ## Hub 与游戏模块的职责
 
@@ -53,8 +54,8 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 ## 构建与发布
 
 TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和提交配置，`tsconfig.build.json`
-仅编译 `src/` 到 `lib/`。`package.json`
-将包根导出到编译后的入口，同时导出插件 patch、语言和图标资源。
+将 Host 入口编译到 `lib/`。esbuild 将 Client 入口打包为 DSH ModuleLoader 可装载的
+`lib/client.js`，React 由 DSH Web 提供。`package.json` 导出两个入口以及插件 patch、语言和图标资源。
 
 `lib/` 是生成物，不提交到 Git。打包前由 `prepack` 自动清理并重建；`files` 白名单控制发布内容。
 

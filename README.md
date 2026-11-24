@@ -2,8 +2,8 @@
 
 一个聚合的抽卡二游可视化统计面板，以 DeepSeek Harness（DSH）插件的形式运行。
 
-> **当前状态**：仓库仍处于脚手架阶段，只有无副作用的 Host 插件入口；抽卡记录导入、统计、界面和
-> 持久化均未实现，也没有已验证的游戏支持列表。下文描述的是项目目标，不是现有功能。
+当前版本提供 DSH Web 右侧面板的前端 MVP。原神和崩坏：星穹铁道页面使用合成示例数据，
+可体验跨游戏总览、玩家和账号筛选、账号管理以及导入和导出预览。模拟导入和账号变更保存在当前面板内。
 
 ## 项目目标
 
@@ -34,7 +34,7 @@ pnpm run check
 
 | 命令                           | 用途                                                 |
 | ------------------------------ | ---------------------------------------------------- |
-| `pnpm run build`               | 将 `src/` 编译到 `lib/`，生成声明文件和 source map   |
+| `pnpm run build`               | 生成 `lib/index.js` 和 `lib/client.js`               |
 | `pnpm run test`                | 使用 Node.js 内置测试运行器执行 `tests/**/*.test.ts` |
 | `pnpm run test:coverage`       | 执行测试并输出覆盖率                                 |
 | `pnpm run typecheck`           | 检查源码、测试和提交配置的类型                       |
@@ -51,9 +51,9 @@ pnpm run check
 ├── .husky/                # 提交前检查与提交信息校验
 ├── .vscode/               # 推荐的编辑器设置
 ├── docs/                  # 架构和提交规范
-├── locale/                # DSH 插件管理器的中英文元数据
+├── locale/                # 插件元数据和面板的中英文文案
 ├── scripts/               # 本地开发辅助脚本
-├── src/                   # Host 插件入口及后续领域代码
+├── src/                   # Host 配置、Client 入口和示例面板
 ├── tests/                 # Node.js 单元测试
 ├── commitlint.config.ts   # Gitmoji + Conventional Commits 校验
 ├── cordis.patch.yml       # DSH 插件装载声明
@@ -65,7 +65,7 @@ pnpm run check
 
 ## 插件开发约定
 
-- `src/index.ts` 导出 `apply(ctx, config)`；新增资源必须注册到插件 `Context` 的生命周期中。
+- `src/index.ts` 导出 Host 入口及配置 schema。`src/client/index.tsx` 通过插件 `Context` 注册面板。
 - 优先使用 DSH 已提供的服务、事件和扩展点，不直接修改 DSH 安装目录或用户 profile。
 - 新增运行时代码时，同步更新 `package.json` 的 `files` 和 `exports`；新增 UI 时再声明 `dsh.client`。
 - 用户可见文本放入 `locale/`，不要硬编码到运行时逻辑中。
@@ -74,8 +74,25 @@ pnpm run check
 
 ## 安装到 DSH
 
-本次仅初始化项目，没有修改当前 DSH profile。构建后，在 DSH 的 **Plugins → Add plugin**
-中选择本目录即可安装本地 bundle；安装和启用会改变当前 profile，请按需操作。
+先在 WSL 中运行 `pnpm run build`。在 DSH Web 的**插件 → 添加插件**中输入此仓库的绝对路径，
+安装并启用 Gacha Hub。也可以从仓库目录通过 CLI 链接本地 bundle。
+
+```bash
+dsh plugin --profile web add "link:$PWD"
+```
+
+打开一个会话，展开右侧边栏，在开始页或**更多工具**中选择 **Gacha Hub**。总览可同时勾选多款游戏，
+要看账号历史可进入一款游戏。原神示例的导入预览列出两个账号，可分别勾选，确认后可在总览核对抽数。
+
+### 运行时配置
+
+插件使用 schema 默认值启动，无需设置环境变量。启用后，在**插件 → Gacha Hub → 包含的组件 → Gacha Hub**中
+修改配置并保存。已打开的面板会收到更新。
+
+| 字段           | 默认值     | 可选值和效果                                                               |
+| -------------- | ---------- | -------------------------------------------------------------------------- |
+| `defaultPage`  | `overview` | `overview`、`genshin` 或 `star-rail`。面板在手动选择页面之前使用这个设置。 |
+| `historyLimit` | `6`        | `1` 到 `50` 的整数。控制游戏详情中显示的最近抽取记录条数。                 |
 
 ## 提交规范
 

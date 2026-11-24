@@ -1,13 +1,17 @@
-import type { Context } from '@deepseek-ai/cordis'
+import Schema from '@deepseek-ai/schemastery'
+import { defaultHistoryLimit, defaultPage, historyLimitRange, pages } from './preferences.js'
 
 export const name = 'gacha-hub'
 
-/**
- * Host entry point for Gacha Hub.
- *
- * Register services, tools, and effects here as features are implemented.
- * Keep registrations owned by `ctx` so unloading the plugin cleans them up.
- */
-export function apply(_ctx: Context): void {
-  // Intentionally empty: the initial scaffold has no runtime side effects.
-}
+export const Config = Schema.object({
+  defaultPage: Schema.union([...pages])
+    .default(defaultPage)
+    .volatile(),
+  historyLimit: Schema.natural()
+    .min(historyLimitRange.min)
+    .max(historyLimitRange.max)
+    .default(defaultHistoryLimit)
+    .volatile(),
+})
+
+export function apply(): void {}

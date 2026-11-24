@@ -6,7 +6,7 @@
 ## 项目现状
 
 - 这是独立版本的 DSH Host 插件 bundle，不是 DSH 主仓库的 workspace package。
-- 当前只有无副作用的入口；不要声称抽卡、UI、持久化或网络功能已经存在。
+- 当前提供 DSH Web 右侧面板和合成示例数据，Host 入口声明供 Client 使用的运行时配置。
 - 运行入口为编译后的 `lib/index.js`，装载声明为 `cordis.patch.yml`。
 - 目标 DSH 版本由 `package.json` 的 `engines.dsh` 声明；升级前核对实际运行版本和对应 API。
 
