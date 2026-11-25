@@ -35,6 +35,7 @@ pnpm run check
 | 命令                           | 用途                                                 |
 | ------------------------------ | ---------------------------------------------------- |
 | `pnpm run build`               | 生成 `lib/index.js` 和 `lib/client.js`               |
+| `pnpm run dev`                 | 监听源码并重建 Host 与 Client 产物，供 DSH 热更新    |
 | `pnpm run test`                | 使用 Node.js 内置测试运行器执行 `tests/**/*.test.ts` |
 | `pnpm run test:coverage`       | 执行测试并输出覆盖率                                 |
 | `pnpm run typecheck`           | 检查源码、测试和提交配置的类型                       |
@@ -83,6 +84,32 @@ dsh plugin --profile web add "link:$PWD"
 
 打开一个会话，展开右侧边栏，在开始页或**更多工具**中选择 **Gacha Hub**。总览可同时勾选多款游戏，
 要看账号历史可进入一款游戏。原神示例的导入预览列出两个账号，可分别勾选，确认后可在总览核对抽数。
+
+### 热更新开发
+
+本地链接安装后，DSH 实际加载的是本仓库的 `lib/`。改完源码后另开一个终端运行：
+
+```bash
+pnpm run dev
+```
+
+该脚本用 `tsc --watch` 重建 `lib/index.js`，用 esbuild watch 重建 `lib/client.js`。
+
+- **Client 改动**：Client HMR 轮询 `lib/client.js` 的 mtime、ctime 和 size，保存后已打开的页面自动替换该插件，不需要刷新。
+- **Host 改动**：profile 的 `hmr` 行需要监听本仓库的 `lib/`。未配置时，保存后可在**插件**页把该行关闭再开启，或用 `plugin_manager` 的 `set_plugin` 触发一次重组。
+
+在 profile 的 `cordis.patch.yml`（`$DSH_PROFILE_DIR/cordis.patch.yml`）中加入下面片段，路径按本机
+checkout 调整：
+
+```yaml
+- id: hmr
+  config:
+    root:
+      - /absolute/path/to/dsh-gacha-hub/lib
+```
+
+通过 DSH Web 的**添加插件**安装会立即组装配置；用 CLI 安装后需重启 DSH。首次安装或重启后刷新一次
+已打开的页面，让页面载入新的插件清单；此后 Client 改动走热替换。
 
 ### 运行时配置
 
