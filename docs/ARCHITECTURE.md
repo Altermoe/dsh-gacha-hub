@@ -7,7 +7,8 @@ Gacha Hub 是一个独立的 DSH Host 插件 bundle。`cordis.patch.yml` 将插�
 Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.pane.tab` 内容和插件管理器的配置页。
 配置页使用 DSH 提供的写入接口，示例记录、导入状态与账号变更均由 Client 管理。
 面板采用数据优先布局：顶部紧凑操作栏集中玩家归属与同步、导入、导出、账号管理等全局操作，
-内容区只保留与抽卡记录直接相关的筛选、指标与图表；当前页面由左侧导航的激活项标识。
+这些操作的面板通过 DSH Modal 以弹窗打开，并复用 DSH 提供的弹窗交互；内容区只保留与抽卡记录
+直接相关的筛选、指标与图表；当前页面由左侧导航的激活项标识。
 
 ## Hub 与游戏模块的职责
 
@@ -59,8 +60,8 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 
 TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和提交配置，`tsconfig.build.json`
 将 Host 入口和米游社请求服务编译到 `lib/`。Vite 将 Client 入口打包为 DSH ModuleLoader 可装载的
-`lib/client.js`，React 由 DSH Web 提供。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开
-页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
+`lib/client.js`，React 与 DSH 平台模块（含弹窗所在的 `@deepseek-ai/dsh-client-ui-primitives`）由
+DSH Web 提供。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
 
 `lib/` 是生成物，不提交到 Git。打包前由 `prepack` 自动清理并重建；`files` 白名单控制发布内容。
 

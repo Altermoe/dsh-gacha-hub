@@ -6,11 +6,15 @@ import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
-import { createServer, type ViteDevServer } from 'vite'
+import { build, createServer, type ViteDevServer } from 'vite'
 
 const configFile = fileURLToPath(new URL('../vite.config.mjs', import.meta.url))
+const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
+// Baseline platform modules the DSH module loader seeds; a bundle must request
+// exactly these instead of inlining host UI code into its own chunk.
+const platformModules = ['@deepseek-ai/dsh-client-ui-primitives', 'react', 'react/jsx-runtime']
 
-function loadDshClient(code: string) {
+function loadDshClient(code: string, expectedModules: readonly string[]) {
   let registration:
     | { id: string; factory(require: (id: string) => unknown): Record<string, unknown> }
     | undefined
@@ -30,7 +34,7 @@ function loadDshClient(code: string) {
     imports.push(id)
     return {}
   })
-  assert.deepEqual(imports.toSorted(), ['react', 'react/jsx-runtime'])
+  assert.deepEqual(imports.toSorted(), [...expectedModules].toSorted())
   return client
 }
 
@@ -68,7 +72,7 @@ export function Panel() {
     server: { middlewareMode: true },
   })
 
-  const initial = loadDshClient(await readFile(output, 'utf8'))
+  const initial = loadDshClient(await readFile(output, 'utf8'), ['react', 'react/jsx-runtime'])
   assert.equal(initial.title, 'Before')
   assert.match(String(initial.css), /color:\s*red/)
   const revision = (await stat(output)).mtimeMs
@@ -80,7 +84,7 @@ export function Panel() {
     writeFile(locale, '{"title":"After"}'),
   ])
   for (let i = 0; i < 100; i++) {
-    const updated = loadDshClient(await readFile(output, 'utf8'))
+    const updated = loadDshClient(await readFile(output, 'utf8'), ['react', 'react/jsx-runtime'])
     if (updated.title === 'After' && /color:\s*blue/.test(String(updated.css))) {
       assert.notEqual((await stat(output)).mtimeMs, revision)
       return
@@ -88,4 +92,21 @@ export function Panel() {
     await setTimeout(50)
   }
   assert.fail('Vite did not publish the updated linked Client bundle')
+})
+
+test('Client bundle resolves host platform modules instead of inlining them', async (t) => {
+  const output = await mkdtemp(join(tmpdir(), 'gacha-client-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  await build({
+    root: repositoryRoot,
+    configFile,
+    logLevel: 'silent',
+    build: { outDir: output, emptyOutDir: true },
+  })
+  const client = loadDshClient(await readFile(join(output, 'client.js'), 'utf8'), platformModules)
+  assert.equal(typeof client.apply, 'function')
+  const inject: unknown = client.inject
+  assert.ok(Array.isArray(inject))
+  // The bundle factory runs in a fresh VM realm, so copy before comparing.
+  assert.deepEqual([...inject], ['locale', 'sidebarRightTabs', 'slots'])
 })

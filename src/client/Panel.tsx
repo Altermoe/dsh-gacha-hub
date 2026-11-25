@@ -7,7 +7,7 @@ import {
   type Game,
   type Page,
 } from '../preferences.js'
-import { AccountManager, ActionCard, PlayerOptions, TransferPreview } from './Actions.js'
+import { AccountManager, ActionDialog, PlayerOptions, TransferPreview } from './Actions.js'
 import {
   accountLabel,
   accountName,
@@ -249,31 +249,19 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           <ToolButton
             item="sync"
             label={t(actionLabels.sync)}
-            expanded={action === 'sync'}
             disabled={!canSync || syncBusy}
             hint={syncHint}
             onToggle={openAction}
           />
-          <ToolButton
-            item="import"
-            label={t(actionLabels.import)}
-            expanded={action === 'import'}
-            onToggle={openAction}
-          />
+          <ToolButton item="import" label={t(actionLabels.import)} onToggle={openAction} />
           <ToolButton
             item="export"
             label={t(actionLabels.export)}
-            expanded={action === 'export'}
             disabled={draws.length === 0}
             hint={draws.length === 0 ? t('export.empty') : undefined}
             onToggle={openAction}
           />
-          <ToolButton
-            item="accounts"
-            label={t(actionLabels.accounts)}
-            expanded={action === 'accounts'}
-            onToggle={openAction}
-          />
+          <ToolButton item="accounts" label={t(actionLabels.accounts)} onToggle={openAction} />
         </div>
       </header>
       <div className="gh-body">
@@ -298,62 +286,6 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           <div className="gh-layout">
             <div className="gh-page">
               <h1 className="gh-visually-hidden">{heading}</h1>
-              {action && (
-                <ActionCard
-                  title={actionTitle}
-                  closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
-                  onClose={closeAction}
-                >
-                  {action === 'sync' ? (
-                    <SyncPanel
-                      key={page}
-                      t={t}
-                      page={page}
-                      games={syncGames}
-                      account={contextAccount}
-                      sync={currentSync}
-                      initialGame={syncInitialGame}
-                      onStart={startSync}
-                    />
-                  ) : action === 'accounts' ? (
-                    <AccountManager
-                      t={t}
-                      accounts={page === 'overview' ? playerAccounts : gameAccounts}
-                      onSave={(account) => dispatch({ type: 'save-account', account })}
-                    />
-                  ) : (
-                    <TransferPreview
-                      key={`${action}:${page}`}
-                      t={t}
-                      action={action}
-                      initialGame={transferGame}
-                      suggestedGame={suggestedGame}
-                      initialAccount={currentAccount?.id}
-                      player={view.player}
-                      archive={archive}
-                      onImport={(game, selection) => {
-                        dispatch({ type: 'import', game, selection })
-                        closeAction()
-                      }}
-                      onExport={(count) => {
-                        dispatch({ type: 'export', count })
-                        closeAction()
-                      }}
-                    />
-                  )}
-                </ActionCard>
-              )}
-              {prompt && (
-                <SyncPromptCard
-                  t={t}
-                  prompt={prompt}
-                  dispatch={dispatch}
-                  onClose={() => {
-                    dispatch({ type: 'dismiss' })
-                    opener.current?.focus()
-                  }}
-                />
-              )}
               <div
                 ref={statusStrip}
                 className="gh-status"
@@ -478,6 +410,62 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           </div>
         </div>
       </div>
+      {action && (
+        <ActionDialog
+          title={actionTitle}
+          closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
+          onClose={closeAction}
+        >
+          {action === 'sync' ? (
+            <SyncPanel
+              key={page}
+              t={t}
+              page={page}
+              games={syncGames}
+              account={contextAccount}
+              sync={currentSync}
+              initialGame={syncInitialGame}
+              onStart={startSync}
+            />
+          ) : action === 'accounts' ? (
+            <AccountManager
+              t={t}
+              accounts={page === 'overview' ? playerAccounts : gameAccounts}
+              onSave={(account) => dispatch({ type: 'save-account', account })}
+            />
+          ) : (
+            <TransferPreview
+              key={`${action}:${page}`}
+              t={t}
+              action={action}
+              initialGame={transferGame}
+              suggestedGame={suggestedGame}
+              initialAccount={currentAccount?.id}
+              player={view.player}
+              archive={archive}
+              onImport={(game, selection) => {
+                dispatch({ type: 'import', game, selection })
+                closeAction()
+              }}
+              onExport={(count) => {
+                dispatch({ type: 'export', count })
+                closeAction()
+              }}
+            />
+          )}
+        </ActionDialog>
+      )}
+      {prompt && (
+        <SyncPromptCard
+          t={t}
+          prompt={prompt}
+          dispatch={dispatch}
+          onClose={() => {
+            dispatch({ type: 'dismiss' })
+            opener.current?.focus()
+          }}
+        />
+      )}
     </section>
   )
 }
@@ -485,14 +473,12 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
 function ToolButton({
   item,
   label,
-  expanded,
   disabled,
   hint,
   onToggle,
 }: {
   item: Action
   label: string
-  expanded: boolean
   disabled?: boolean
   hint?: string | undefined
   onToggle: (item: Action, button: HTMLButtonElement) => void
@@ -503,7 +489,7 @@ function ToolButton({
       type="button"
       className="gh-tool"
       aria-label={disabled && hint ? `${label}: ${hint}` : label}
-      aria-expanded={expanded}
+      aria-haspopup="dialog"
       title={hint ? `${label} — ${hint}` : label}
       disabled={disabled}
       onClick={(event) => onToggle(item, event.currentTarget)}

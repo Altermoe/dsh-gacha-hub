@@ -5,6 +5,8 @@ import manifest from './package.json' with { type: 'json' }
 
 const clientExport = manifest.exports['./client']
 const clientFile = basename(clientExport)
+// React and the host platform modules arrive through the DSH module loader.
+const external = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives']
 const oxc = { jsx: { runtime: 'automatic', development: false } }
 const clientBuild = {
   target: 'es2024',
@@ -17,7 +19,7 @@ const clientBuild = {
     fileName: () => clientFile,
   },
   rolldownOptions: {
-    external: ['react', 'react/jsx-runtime'],
+    external,
     output: {
       codeSplitting: false,
       banner: `window.__ModuleLoader__.load({

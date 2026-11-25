@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch } from 'react'
 import type { Game, Page } from '../preferences.js'
-import { ActionCard, GamePicker } from './Actions.js'
+import { ActionDialog, GamePicker } from './Actions.js'
 import { accountName, type Translate } from './copy.js'
 import type { DemoAccount } from './demo.js'
 import {
@@ -145,7 +145,7 @@ export function SyncPromptCard({
   const { request } = prompt
   const blocked = prompt.step === 'blocked'
   return (
-    <ActionCard
+    <ActionDialog
       title={t(prompt.step === 'role' ? 'sync.chooseRole' : `sync.action.${request.source}`)}
       focusOn={`${request.id}:${prompt.step}`}
       closeLabel={t(blocked ? 'close' : 'cancel')}
@@ -207,7 +207,7 @@ export function SyncPromptCard({
           </button>
         </>
       )}
-    </ActionCard>
+    </ActionDialog>
   )
 }
 

@@ -1,3 +1,4 @@
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { games, type Game } from '../preferences.js'
 import { accountLabel, accountName, formatCount, pageName, type Translate } from './copy.js'
@@ -13,7 +14,16 @@ import {
 
 type Transfer = 'import' | 'export'
 
-export function ActionCard({
+const dialogControls =
+  'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]'
+
+/**
+ * A host modal that carries one header action panel. The section keeps the
+ * panel's theme aliases and layout inside the body-portaled dialog; the host
+ * masks the page, traps focus and returns focus to the tool button that opened
+ * it. Without `onEscape`, Escape runs the dialog's close command.
+ */
+export function ActionDialog({
   title,
   closeLabel,
   onClose,
@@ -24,36 +34,41 @@ export function ActionCard({
   title: string
   closeLabel: string
   onClose: () => void
-  onEscape?: () => void
-  focusOn?: string
+  onEscape?: (() => void) | undefined
+  focusOn?: string | undefined
   children: ReactNode
 }) {
-  const id = useId()
-  const heading = useRef<HTMLHeadingElement>(null)
+  const content = useRef<HTMLElement>(null)
+  const previousFocus = useRef(focusOn)
+
   useEffect(() => {
-    heading.current?.focus()
-  }, [focusOn, title])
+    if (previousFocus.current === focusOn) return
+    previousFocus.current = focusOn
+    const body = content.current
+    if (!body) return
+    const target = body.querySelector<HTMLElement>(dialogControls) ?? body
+    target.focus()
+  }, [focusOn])
 
   return (
-    <section
-      className="gh-card gh-action"
-      aria-labelledby={id}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape') return
+    <Modal
+      open
+      onClose={onClose}
+      onKeyDownCapture={(event) => {
+        if (onEscape === undefined || event.key !== 'Escape' || event.shiftKey) return
+        event.preventDefault()
         event.stopPropagation()
-        ;(onEscape ?? onClose)()
+        onEscape()
       }}
+      title={title}
+      closeLabel={closeLabel}
+      className="gh-dialog-card"
+      contentClassName="gh-dialog-content"
     >
-      <div className="gh-action-heading">
-        <h2 id={id} ref={heading} tabIndex={-1}>
-          {title}
-        </h2>
-        <button type="button" onClick={onClose}>
-          {closeLabel}
-        </button>
-      </div>
-      {children}
-    </section>
+      <section ref={content} className="gacha-hub gh-dialog" tabIndex={-1} data-modal-autofocus>
+        {children}
+      </section>
+    </Modal>
   )
 }
 
