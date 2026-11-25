@@ -1,0 +1,156 @@
+/*
+ * Scoped browser-default normalize for Gacha Hub surfaces.
+ *
+ * The panel cannot inherit the host's component CSS, and a global reset would
+ * leak into DSH itself, so everything here is scoped to `.gh-scope`: the panel
+ * root and each body-portaled Radix layer repeat that class. Utilities carry
+ * all component styling; this sheet only removes UA defaults and adds the
+ * short enter/exit animations Radix relies on for its `data-state` attributes.
+ */
+
+.gh-scope {
+  --gh-tint: var(--dsw-alias-state-business-primary);
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Per-game accent: all descendants read the same inherited `--gh-tint`. */
+.gh-scope [data-game='genshin'],
+.gh-scope[data-game='genshin'] {
+  --gh-tint: var(--dsw-alias-state-success-primary);
+}
+
+.gh-scope [data-game='star-rail'],
+.gh-scope[data-game='star-rail'] {
+  --gh-tint: var(--dsw-alias-state-business-primary);
+}
+
+.gh-scope,
+.gh-scope *,
+.gh-scope *::before,
+.gh-scope *::after {
+  box-sizing: border-box;
+}
+
+.gh-scope :where(h1, h2, h3, h4, h5, p, dl, dt, dd, ul, ol, figure, fieldset, legend) {
+  margin: 0;
+  padding: 0;
+}
+
+.gh-scope :where(ul, ol) {
+  list-style: none;
+}
+
+.gh-scope :where(fieldset) {
+  min-inline-size: 0;
+  border: 0;
+}
+
+.gh-scope :where(button, input, select, textarea) {
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+
+.gh-scope :where(button) {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.gh-scope :where(button:disabled) {
+  cursor: not-allowed;
+}
+
+.gh-scope :where(svg) {
+  display: block;
+  flex: none;
+}
+
+.gh-scope :where(a) {
+  color: inherit;
+  text-decoration: none;
+}
+
+.gh-scope :where([hidden]) {
+  display: none !important;
+}
+
+/* `scrollbar-none` only emits the standard property; keep the narrow nav strip
+   free of the WebKit scrollbar the host skin would otherwise draw. */
+.gh-scope .scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* The preferences page reads its draw count as a plain field; the UA spinner
+   belongs to the browser's widget styling, not the flat control family. */
+.gh-scope input[type='number'] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.gh-scope input[type='number']::-webkit-inner-spin-button,
+.gh-scope input[type='number']::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* The dialog mounts and unmounts with its React tree (host Modal parity), so it
+   only needs an entrance animation; portaled menus and tooltips stay mounted
+   through Radix Presence and animate both ways. */
+
+/* ---------- Radix presence animations ---------- */
+
+.gh-overlay[data-state='open'] {
+  animation: gh-fade-in 160ms var(--ds-ease-in-out);
+}
+
+.gh-dialog[data-state='open'] {
+  animation: gh-enter 180ms var(--ds-ease-in-out);
+}
+
+.gh-popover[data-state='open'] {
+  animation: gh-pop-in 120ms var(--ds-ease-in-out);
+}
+
+.gh-popover[data-state='closed'] {
+  animation: gh-pop-out 100ms var(--ds-ease-in-out);
+}
+
+@keyframes gh-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes gh-enter {
+  from {
+    opacity: 0;
+    scale: 0.97;
+  }
+}
+
+@keyframes gh-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes gh-pop-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gh-overlay,
+  .gh-dialog,
+  .gh-popover {
+    animation: none !important;
+  }
+}
