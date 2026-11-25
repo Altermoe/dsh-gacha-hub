@@ -124,6 +124,7 @@
     "sync.unsupported": "该游戏暂未支持同步，可先导入记录文件。",
     "export.empty": "没有可导出的记录",
     "history.limited": "显示最近 {shown} / 共 {total} 条",
-    "account.aliasHint": "别名（留空则使用默认名）"
+    "account.aliasHint": "别名（留空则使用默认名）",
+    "config.limitHint": "请输入 {min}–{max} 的整数。"
   }
 }

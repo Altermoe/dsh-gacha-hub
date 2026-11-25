@@ -124,6 +124,7 @@
     "sync.unsupported": "Sync is not available for this game yet. Import a file instead.",
     "export.empty": "No records to export",
     "history.limited": "Showing the latest {shown} of {total}",
-    "account.aliasHint": "Alias (blank uses the default)"
+    "account.aliasHint": "Alias (blank uses the default)",
+    "config.limitHint": "Enter a whole number from {min} to {max}."
   }
 }
