@@ -7,7 +7,7 @@ import {
   type Game,
   type Page,
 } from '../preferences.js'
-import { AccountManager, ActionDialog, PlayerOptions, TransferPreview } from './Actions.js'
+import { AccountManager, TransferPreview } from './Actions.js'
 import {
   accountLabel,
   accountName,
@@ -28,8 +28,13 @@ import {
   OverviewIcon,
   PlayerIcon,
   SyncIcon,
+  ChevronDownIcon,
 } from './icons.js'
-import css from './panel.css?inline'
+import { Button } from './ui/Button.js'
+import { cn } from './ui/class-names.js'
+import { Dialog } from './ui/Dialog.js'
+import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
+import { Tooltip } from './ui/Tooltip.js'
 
 const actionLabels = {
   sync: 'sync.short',
@@ -70,6 +75,12 @@ interface StatusLine {
   tone: 'info' | 'success' | 'error'
   text: string
 }
+
+const toneDot = {
+  info: 'bg-accent',
+  success: 'bg-success',
+  error: 'bg-danger',
+} as const
 
 export function Panel({ t, config }: { t: Translate; config: PanelConfig | undefined }) {
   const configPage = usePreference<Page>(config?.defaultPage, defaultPage)
@@ -213,55 +224,77 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
   const heading = page === 'overview' ? t('overviewTitle') : pageName(t, page)
 
   return (
-    <section className="gacha-hub" aria-label={t('panelTitle')}>
-      <style>{css}</style>
+    <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
       {tasks.map((task) => (
         <SyncTaskTimer key={`${task.request.id}:${task.step}`} task={task} dispatch={dispatch} />
       ))}
       <header className="gh-header" data-game={page}>
-        <div className="gh-identity">
-          <label className="gh-player">
-            <PlayerIcon />
-            <span className="gh-visually-hidden">{t('player')}</span>
-            <select
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <Menu
+            trigger={
+              <button type="button" className="gh-player">
+                <PlayerIcon className="size-4 shrink-0 text-soft" />
+                <span className="min-w-0 truncate">
+                  {view.player ? t(`player.${view.player}`) : t('allPlayers')}
+                </span>
+                <ChevronDownIcon className="size-3 shrink-0 text-faint" />
+              </button>
+            }
+          >
+            <MenuLabel>{t('player')}</MenuLabel>
+            <MenuRadioGroup
               value={view.player ?? ''}
-              onChange={(event) => {
-                const value = event.currentTarget.value
-                changePlayer(players.find((player) => player === value))
-              }}
+              onChange={(value) => changePlayer(players.find((player) => player === value))}
             >
-              <option value="">{t('allPlayers')}</option>
-              <PlayerOptions t={t} />
-            </select>
-          </label>
+              <MenuRadioItem value="">{t('allPlayers')}</MenuRadioItem>
+              {players.map((player) => (
+                <MenuRadioItem key={player} value={player}>
+                  {t(`player.${player}`)}
+                </MenuRadioItem>
+              ))}
+            </MenuRadioGroup>
+          </Menu>
           {contextAccount && (
             <span
-              className="gh-context"
+              className="gh-context hidden @[420px]:inline-flex"
               title={`${t('account.uid', { uid: contextAccount.uid })} · ${t(
                 `player.${contextAccount.player}`,
               )}`}
             >
-              <span className="gh-context-label">{accountName(t, contextAccount)}</span>
+              <span className="gh-dot" aria-hidden="true" />
+              <span className="min-w-0 truncate">{accountName(t, contextAccount)}</span>
             </span>
           )}
         </div>
-        <div className="gh-tools">
+        <div className="flex shrink-0 items-center gap-0.5">
           <ToolButton
             item="sync"
             label={t(actionLabels.sync)}
             disabled={!canSync || syncBusy}
             hint={syncHint}
+            active={action === 'sync'}
             onToggle={openAction}
           />
-          <ToolButton item="import" label={t(actionLabels.import)} onToggle={openAction} />
+          <ToolButton
+            item="import"
+            label={t(actionLabels.import)}
+            active={action === 'import'}
+            onToggle={openAction}
+          />
           <ToolButton
             item="export"
             label={t(actionLabels.export)}
             disabled={draws.length === 0}
             hint={draws.length === 0 ? t('export.empty') : undefined}
+            active={action === 'export'}
             onToggle={openAction}
           />
-          <ToolButton item="accounts" label={t(actionLabels.accounts)} onToggle={openAction} />
+          <ToolButton
+            item="accounts"
+            label={t(actionLabels.accounts)}
+            active={action === 'accounts'}
+            onToggle={openAction}
+          />
         </div>
       </header>
       <div className="gh-body">
@@ -274,9 +307,14 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
               title={pageName(t, option)}
               aria-current={page === option ? 'page' : undefined}
               onClick={() => goTo(option)}
+              className="gh-nav-item"
             >
-              <span className="gh-nav-mark" aria-hidden="true">
-                {option === 'overview' ? <OverviewIcon /> : <span className="gh-dot" />}
+              <span className="grid size-3.5 shrink-0 place-items-center" aria-hidden="true">
+                {option === 'overview' ? (
+                  <OverviewIcon className="size-3.5" />
+                ) : (
+                  <span className="gh-dot" />
+                )}
               </span>
               {navName(t, option)}
             </button>
@@ -285,31 +323,36 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
         <div className="gh-scroll">
           <div className="gh-layout">
             <div className="gh-page">
-              <h1 className="gh-visually-hidden">{heading}</h1>
+              <h1 className="sr-only">{heading}</h1>
               <div
                 ref={statusStrip}
-                className="gh-status"
-                role="status"
+                className={cn('flex min-w-0 items-center gap-2', status === undefined && 'hidden')}
                 tabIndex={-1}
-                data-tone={status?.tone}
+                data-game={page}
               >
-                {status && (
+                <div role="status" data-tone={status?.tone} className="gh-status min-w-0">
+                  {status && (
+                    <>
+                      <span
+                        className={cn('gh-status-dot', toneDot[status.tone])}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1">{status.text}</span>
+                    </>
+                  )}
+                </div>
+                {status?.tone === 'error' && (
                   <>
-                    <span>{status.text}</span>
-                    {status.tone === 'error' && (
-                      <>
-                        <button type="button" className="gh-text-button" onClick={retrySync}>
-                          {t('sync.retry')}
-                        </button>
-                        <button
-                          type="button"
-                          className="gh-text-button"
-                          onClick={(event) => openAction('sync', event.currentTarget)}
-                        >
-                          {t('sync.changeSource')}
-                        </button>
-                      </>
-                    )}
+                    <button type="button" className="gh-link" onClick={retrySync}>
+                      {t('sync.retry')}
+                    </button>
+                    <button
+                      type="button"
+                      className="gh-link"
+                      onClick={(event) => openAction('sync', event.currentTarget)}
+                    >
+                      {t('sync.changeSource')}
+                    </button>
                   </>
                 )}
               </div>
@@ -355,40 +398,46 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
                         onClick={() => selectAccount(account.id)}
                       >
                         <span className="gh-dot" aria-hidden="true" />
-                        {view.player
-                          ? accountLabel(t, account)
-                          : `${accountName(t, account)} · ${t(`player.${account.player}`)}`}
+                        <span className="min-w-0 max-w-[12rem] truncate">
+                          {view.player
+                            ? accountLabel(t, account)
+                            : `${accountName(t, account)} · ${t(`player.${account.player}`)}`}
+                        </span>
                       </button>
                     ))}
                   </div>
                 </div>
               ) : null}
               {draws.length === 0 ? (
-                <section className="gh-card gh-empty" data-game={page}>
-                  <h2>{t(page === 'genshin' ? 'empty.wishes' : 'empty.title')}</h2>
+                <section className="gh-empty" data-game={page}>
+                  <span className="gh-empty-icon" aria-hidden="true">
+                    {page === 'overview' ? (
+                      <OverviewIcon className="size-5" />
+                    ) : (
+                      <span className="size-2 rounded-full bg-tint" />
+                    )}
+                  </span>
+                  <h2 className="gh-empty-title">
+                    {t(page === 'genshin' ? 'empty.wishes' : 'empty.title')}
+                  </h2>
                   {filtered ? (
                     <>
-                      <p className="gh-muted">{t('empty.filters')}</p>
-                      <button
-                        type="button"
-                        className="gh-primary"
-                        onClick={() => setSelectedGames(games)}
-                      >
+                      <p className="gh-muted max-w-[30em]">{t('empty.filters')}</p>
+                      <Button variant="primary" onClick={() => setSelectedGames(games)}>
                         {t('empty.reset')}
-                      </button>
+                      </Button>
                     </>
                   ) : (
                     <>
                       {page !== 'overview' && !canSync && (
-                        <p className="gh-muted">{t('sync.unsupported')}</p>
+                        <p className="gh-muted max-w-[30em]">{t('sync.unsupported')}</p>
                       )}
-                      <button
-                        type="button"
-                        className="gh-primary"
+                      <Button
+                        variant="primary"
                         onClick={(event) => openAction('import', event.currentTarget)}
                       >
                         {t('import.sample')}
-                      </button>
+                      </Button>
                     </>
                   )}
                 </section>
@@ -410,8 +459,9 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           </div>
         </div>
       </div>
-      {action && (
-        <ActionDialog
+      {action !== null && (
+        <Dialog
+          open
           title={actionTitle}
           closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
           onClose={closeAction}
@@ -453,7 +503,7 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
               }}
             />
           )}
-        </ActionDialog>
+        </Dialog>
       )}
       {prompt && (
         <SyncPromptCard
@@ -473,31 +523,44 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
 function ToolButton({
   item,
   label,
-  disabled,
+  disabled = false,
   hint,
+  active = false,
   onToggle,
 }: {
   item: Action
   label: string
   disabled?: boolean
   hint?: string | undefined
+  active?: boolean
   onToggle: (item: Action, button: HTMLButtonElement) => void
 }) {
   const Icon = actionIcons[item]
-  return (
+  const description = hint ? `${label} — ${hint}` : label
+  const button = (
     <button
       type="button"
       className="gh-tool"
-      aria-label={disabled && hint ? `${label}: ${hint}` : label}
+      aria-label={disabled ? description : label}
       aria-haspopup="dialog"
-      title={hint ? `${label} — ${hint}` : label}
+      data-state={active ? 'open' : undefined}
       disabled={disabled}
       onClick={(event) => onToggle(item, event.currentTarget)}
     >
-      <Icon />
+      <Icon className="size-4" />
       <span className="gh-tool-label" aria-hidden="true">
         {label}
       </span>
     </button>
   )
+  if (disabled) {
+    // A disabled button receives no pointer events, so the host hint rides on
+    // the wrapper instead of a Radix tooltip.
+    return (
+      <span className="inline-flex" title={description}>
+        {button}
+      </span>
+    )
+  }
+  return <Tooltip label={label}>{button}</Tooltip>
 }

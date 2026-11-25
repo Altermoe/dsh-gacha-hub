@@ -1,5 +1,4 @@
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useId, useState } from 'react'
 import { games, type Game } from '../preferences.js'
 import { accountLabel, accountName, formatCount, pageName, type Translate } from './copy.js'
 import {
@@ -11,74 +10,13 @@ import {
   type ImportSelection,
   type Player,
 } from './demo.js'
+import { Button } from './ui/Button.js'
+import { cn } from './ui/class-names.js'
+import { Checkbox } from './ui/Checkbox.js'
+import { Select } from './ui/Select.js'
+import { TextField } from './ui/TextField.js'
 
 type Transfer = 'import' | 'export'
-
-const dialogControls =
-  'button:not(:disabled), input:not(:disabled), select:not(:disabled), a[href], [tabindex="0"]'
-
-/**
- * A host modal that carries one header action panel. The section keeps the
- * panel's theme aliases and layout inside the body-portaled dialog; the host
- * masks the page, traps focus and returns focus to the tool button that opened
- * it. Without `onEscape`, Escape runs the dialog's close command.
- */
-export function ActionDialog({
-  title,
-  closeLabel,
-  onClose,
-  onEscape,
-  focusOn,
-  children,
-}: {
-  title: string
-  closeLabel: string
-  onClose: () => void
-  onEscape?: (() => void) | undefined
-  focusOn?: string | undefined
-  children: ReactNode
-}) {
-  const content = useRef<HTMLElement>(null)
-  const previousFocus = useRef(focusOn)
-
-  useEffect(() => {
-    if (previousFocus.current === focusOn) return
-    previousFocus.current = focusOn
-    const body = content.current
-    if (!body) return
-    const target = body.querySelector<HTMLElement>(dialogControls) ?? body
-    target.focus()
-  }, [focusOn])
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      onKeyDownCapture={(event) => {
-        if (onEscape === undefined || event.key !== 'Escape' || event.shiftKey) return
-        event.preventDefault()
-        event.stopPropagation()
-        onEscape()
-      }}
-      title={title}
-      closeLabel={closeLabel}
-      className="gh-dialog-card"
-      contentClassName="gh-dialog-content"
-    >
-      <section ref={content} className="gacha-hub gh-dialog" tabIndex={-1} data-modal-autofocus>
-        {children}
-      </section>
-    </Modal>
-  )
-}
-
-export function PlayerOptions({ t }: { t: Translate }) {
-  return players.map((player) => (
-    <option key={player} value={player}>
-      {t(`player.${player}`)}
-    </option>
-  ))
-}
 
 export function GamePicker({
   t,
@@ -92,25 +30,13 @@ export function GamePicker({
   onChange: (game: Game) => void
 }) {
   return (
-    <label className="gh-field">
-      <span>{t('games')}</span>
-      <select
-        value={game ?? ''}
-        onChange={(event) => {
-          const value = options.find((option) => option === event.currentTarget.value)
-          if (value) onChange(value)
-        }}
-      >
-        <option value="" disabled>
-          {t('chooseGame')}
-        </option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {pageName(t, option)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      label={t('games')}
+      value={game}
+      placeholder={t('chooseGame')}
+      options={options.map((option) => ({ value: option, label: pageName(t, option) }))}
+      onChange={onChange}
+    />
   )
 }
 
@@ -138,7 +64,7 @@ export function TransferPreview({
   const [game, setGame] = useState<Game | undefined>(initialGame ?? suggestedGame)
 
   return (
-    <>
+    <div className="gh-dialog-stack">
       <p className="gh-muted">{t(action === 'import' ? 'import.source' : 'export.scope')}</p>
       {initialGame === undefined && <GamePicker t={t} game={game} onChange={setGame} />}
       {game &&
@@ -163,7 +89,7 @@ export function TransferPreview({
             onConfirm={onExport}
           />
         ))}
-    </>
+    </div>
   )
 }
 
@@ -189,57 +115,64 @@ function ImportPreview({
 
   return (
     <>
-      <p className="gh-muted gh-note">
+      <p className="gh-note">
         {t('import.otherGame', { game: pageName(t, game === 'genshin' ? 'star-rail' : 'genshin') })}
       </p>
       <fieldset className="gh-transfer-list">
-        <legend className="gh-visually-hidden">{t('account')}</legend>
+        <legend className="sr-only">{t('account')}</legend>
         {rows.map(({ uid, account, added, duplicates, invalid }) => (
-          <div key={uid} className="gh-transfer-row">
-            <label className="gh-check-choice">
-              <input
-                type="checkbox"
+          <div
+            key={uid}
+            className={cn(
+              'grid gap-1.5 rounded-md border p-2.5 transition-colors',
+              selection.has(uid) ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface',
+            )}
+          >
+            <label className="flex cursor-pointer items-start gap-2.5">
+              <Checkbox
+                className="mt-0.5"
                 checked={selection.has(uid)}
                 aria-describedby={`${id}-${uid}`}
-                onChange={(event) => {
-                  const checked = event.currentTarget.checked
+                onChange={(checked) => {
                   setSelection((before) => toggleSelection(before, uid, checked))
                 }}
               />
-              <strong>
-                {t('account.uid', { uid })}
-                {account &&
-                  (account.alias || account.defaultAlias) &&
-                  ` · ${accountName(t, account)}`}
-              </strong>
+              <span className="grid min-w-0 gap-0.5">
+                <strong className="text-sm font-semibold break-words">
+                  {t('account.uid', { uid })}
+                  {account &&
+                    (account.alias || account.defaultAlias) &&
+                    ` · ${accountName(t, account)}`}
+                </strong>
+                <span id={`${id}-${uid}`} className="text-xs text-soft">
+                  {t('import.row', { added, duplicates, invalid })}
+                </span>
+              </span>
             </label>
-            <p id={`${id}-${uid}`} className="gh-muted">
-              {t('import.row', { added, duplicates, invalid })}
-            </p>
             {account ? (
-              <p className="gh-muted">
+              <p className="pl-[26px] text-xs text-soft">
                 {t('account.owner', { player: t(`player.${account.player}`) })}
               </p>
             ) : (
-              <label className="gh-field">
-                <span>{t('import.newOwner')}</span>
-                <select
-                  value={owners.get(uid) ?? player}
-                  disabled={!selection.has(uid)}
-                  onChange={(event) => {
-                    const owner = event.currentTarget.value as Player
-                    setOwners((before) => new Map(before).set(uid, owner))
-                  }}
-                >
-                  <PlayerOptions t={t} />
-                </select>
-              </label>
+              <Select
+                className="pl-[26px]"
+                label={t('import.newOwner')}
+                value={owners.get(uid) ?? player}
+                disabled={!selection.has(uid)}
+                options={players.map((owner) => ({
+                  value: owner,
+                  label: t(`player.${owner}`),
+                }))}
+                onChange={(owner) => {
+                  setOwners((before) => new Map(before).set(uid, owner))
+                }}
+              />
             )}
           </div>
         ))}
-        <button
-          type="button"
-          className="gh-primary"
+        <Button
+          variant="primary"
+          className="justify-self-start"
           disabled={selection.size === 0}
           onClick={() =>
             onConfirm(
@@ -253,7 +186,7 @@ function ImportPreview({
           }
         >
           {t('import.apply')}
-        </button>
+        </Button>
       </fieldset>
     </>
   )
@@ -288,34 +221,37 @@ function ExportPreview({
 
   return (
     <fieldset className="gh-transfer-list">
-      <legend className="gh-visually-hidden">{t('account')}</legend>
+      <legend className="sr-only">{t('account')}</legend>
       {accounts.map((account) => (
-        <label className="gh-transfer-row gh-check-choice" key={account.id}>
-          <input
-            type="checkbox"
+        <label
+          key={account.id}
+          className="gh-choice cursor-pointer"
+          data-state={selected.has(account.id) ? 'on' : 'off'}
+        >
+          <Checkbox
+            className="mt-0.5"
             checked={selected.has(account.id)}
-            onChange={(event) => {
-              const checked = event.currentTarget.checked
+            onChange={(checked) => {
               setSelected((before) => toggleSelection(before, account.id, checked))
             }}
           />
-          <span>
-            <strong>{accountLabel(t, account)}</strong>
-            <small className="gh-muted">
+          <span className="gh-choice-text">
+            <strong className="text-sm font-semibold">{accountLabel(t, account)}</strong>
+            <span className="text-xs text-soft">
               {t('drawCount', { count: formatCount(history.get(account.id)?.length ?? 0) })} ·{' '}
               {t(`player.${account.player}`)}
-            </small>
+            </span>
           </span>
         </label>
       ))}
-      <button
-        type="button"
-        className="gh-primary"
+      <Button
+        variant="primary"
+        className="justify-self-start"
         disabled={chosen.length === 0}
         onClick={() => onConfirm(count)}
       >
         {t('export.apply')}
-      </button>
+      </Button>
     </fieldset>
   )
 }
@@ -338,8 +274,8 @@ export function AccountManager({
         const group = accounts.filter((account) => account.game === game)
         if (!group.length) return null
         return (
-          <section key={game}>
-            <h3>{pageName(t, game)}</h3>
+          <section key={game} className="grid gap-1.5" data-game={game}>
+            <h3 className="text-sm font-semibold text-soft">{pageName(t, game)}</h3>
             {group.map((account) => (
               <AccountForm key={account.id} t={t} account={account} onSave={onSave} />
             ))}
@@ -370,37 +306,34 @@ function AccountForm({
 
   return (
     <form
+      className="gh-account-form"
       onSubmit={(event) => {
         event.preventDefault()
         commit()
       }}
     >
-      <fieldset className="gh-account-form">
-        <legend>{t('account.uid', { uid: account.uid })}</legend>
-        <label className="gh-field">
-          <span>{t('account.aliasHint')}</span>
-          <input
-            value={alias}
-            maxLength={32}
-            placeholder={account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid}
-            onChange={(event) => setAlias(event.currentTarget.value)}
-            onBlur={() => commit()}
-          />
-        </label>
-        <label className="gh-field">
-          <span>{t('player')}</span>
-          <select
-            value={player}
-            onChange={(event) => {
-              const next = event.currentTarget.value as Player
-              setPlayer(next)
-              commit(alias, next)
-            }}
-          >
-            <PlayerOptions t={t} />
-          </select>
-        </label>
-      </fieldset>
+      <p className="w-full text-xs font-medium text-soft">
+        {t('account.uid', { uid: account.uid })}
+      </p>
+      <TextField
+        className="min-w-[8rem] flex-1"
+        label={t('account.aliasHint')}
+        value={alias}
+        maxLength={32}
+        placeholder={account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid}
+        onChange={setAlias}
+        onBlur={() => commit()}
+      />
+      <Select
+        className="min-w-[7rem] flex-1"
+        label={t('player')}
+        value={player}
+        options={players.map((owner) => ({ value: owner, label: t(`player.${owner}`) }))}
+        onChange={(next) => {
+          setPlayer(next)
+          commit(alias, next)
+        }}
+      />
     </form>
   )
 }

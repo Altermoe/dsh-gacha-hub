@@ -7,7 +7,9 @@ import {
   type Page,
 } from '../preferences.js'
 import { pageName, type Translate } from './copy.js'
-import css from './panel.css?inline'
+import { Button } from './ui/Button.js'
+import { Select } from './ui/Select.js'
+import { TextField } from './ui/TextField.js'
 
 type Edit = { op: 'set'; path: string[]; value: string | number }
 
@@ -76,51 +78,56 @@ function PreferencesForm({ t, form }: { t: Translate; form: ConfigForm }) {
 
   return (
     <form
-      className="gacha-hub gh-config"
+      className="gh-scope grid max-w-[360px] gap-3 rounded-lg border-[0.5px] border-line-strong bg-surface p-4"
       onSubmit={(event) => {
         event.preventDefault()
         void save()
       }}
     >
-      <style>{css}</style>
-      <fieldset disabled={!writable || saving}>
-        <legend>{t('config.title')}</legend>
-        <label className="gh-field">
-          <span>{t('config.defaultPage')}</span>
-          <select
+      <fieldset className="min-w-0 border-0 p-0" disabled={!writable || saving}>
+        <legend className="mb-2 p-0 text-md font-semibold text-ink">{t('config.title')}</legend>
+        <div className="grid gap-3">
+          <Select
+            label={t('config.defaultPage')}
             value={current.page}
-            onChange={(event) => {
+            options={pages.map((page) => ({ value: page, label: pageName(t, page) }))}
+            onChange={(page) => {
               setResult(undefined)
-              setDraft({ ...current, page: event.currentTarget.value as Page })
+              setDraft({ ...current, page })
             }}
-          >
-            {pages.map((page) => (
-              <option key={page} value={page}>
-                {pageName(t, page)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="gh-field">
-          <span>{t('config.historyLimit')}</span>
-          <input
+          />
+          <TextField
+            label={t('config.historyLimit')}
             type="number"
             min={historyLimitRange.min}
             max={historyLimitRange.max}
             step={1}
             required
             value={current.limit}
-            onChange={(event) => {
+            error={
+              valid
+                ? undefined
+                : t('config.limitHint', {
+                    min: historyLimitRange.min,
+                    max: historyLimitRange.max,
+                  })
+            }
+            onChange={(limit) => {
               setResult(undefined)
-              setDraft({ ...current, limit: event.currentTarget.value })
+              setDraft({ ...current, limit })
             }}
           />
-        </label>
-        <button className="gh-primary" type="submit" disabled={!changed || !valid}>
-          {t('config.save')}
-        </button>
+          <Button
+            variant="primary"
+            type="submit"
+            className="justify-self-start"
+            disabled={!changed || !valid}
+          >
+            {t('config.save')}
+          </Button>
+        </div>
       </fieldset>
-      <p role="status" className="gh-muted">
+      <p role="status" className="text-xs text-soft">
         {saving
           ? t('config.saving')
           : result

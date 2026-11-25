@@ -3,6 +3,7 @@ import type { ComponentType } from 'react'
 import { dictionaries, type Translate } from './copy.js'
 import { Panel, type PanelConfig } from './Panel.js'
 import { Preferences, type PreferencesProps } from './Preferences.js'
+import { mountStyles } from './styles/index.js'
 
 const id = 'dsh-gacha-hub'
 const kind = 'gacha-hub'
@@ -48,6 +49,7 @@ export const inject = ['locale', 'sidebarRightTabs', 'slots']
 export function apply(ctx: ClientContext, config?: PanelConfig): void {
   const t = ctx.locale.bind(id)
   const title = () => t('panelTitle')
+  ctx.effect(() => mountStyles(), 'gacha-hub: styles')
   ctx.effect(() => ctx.locale.register(id, dictionaries), 'gacha-hub: dictionaries')
   ctx.effect(
     () =>

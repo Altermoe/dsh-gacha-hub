@@ -1,6 +1,7 @@
 import type { Game } from '../preferences.js'
 import { accountLabel, formatCount, pageName, type Translate } from './copy.js'
 import { months, summarizeOverview, type DemoDraw } from './demo.js'
+import { Card } from './ui/Card.js'
 
 interface Metric {
   label: string
@@ -13,8 +14,10 @@ function Metrics({ items }: { items: readonly Metric[] }) {
     <dl className="gh-metrics">
       {items.map(({ label, value, hint }) => (
         <div className="gh-metric" key={label}>
-          <dt>{label}</dt>
-          <dd>{typeof value === 'number' ? formatCount(value) : value}</dd>
+          <dt className="gh-metric-label">{label}</dt>
+          <dd className="gh-metric-value">
+            {typeof value === 'number' ? formatCount(value) : value}
+          </dd>
           {hint && <dd className="gh-metric-hint">{hint}</dd>}
         </div>
       ))}
@@ -28,12 +31,12 @@ function Bars({ rows }: { rows: readonly { label: string; count: number; game: G
     <ul className="gh-bars">
       {rows.map(({ label, count, game }) => (
         <li key={label} data-game={game}>
-          <div className="gh-bar-label">
-            <span>{label}</span>
-            <strong>{formatCount(count)}</strong>
+          <div className="gh-bar-head">
+            <span className="truncate">{label}</span>
+            <strong className="font-semibold tabular-nums">{formatCount(count)}</strong>
           </div>
           <div className="gh-track" aria-hidden="true">
-            <span style={{ width: `${(count / max) * 100}%` }} />
+            <span className="gh-track-fill" style={{ width: `${(count / max) * 100}%` }} />
           </div>
         </li>
       ))}
@@ -75,31 +78,32 @@ export function Overview({
           },
         ]}
       />
-      <div className="gh-chart-grid">
-        <section className="gh-card">
-          <h2>{t('comparison')}</h2>
+      <div className="grid gap-2 @[720px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <Card title={t('comparison')}>
           <Bars
             rows={summaries.map(({ game, count }) => ({ game, count, label: pageName(t, game) }))}
           />
-        </section>
-        <section className="gh-card">
-          <h2>{t('trend')}</h2>
+        </Card>
+        <Card title={t('trend')}>
           <ul className="gh-months">
             {timeline.map(({ month, counts, total }) => (
-              <li key={month}>
-                <strong>{formatCount(total)}</strong>
+              <li key={month} className="gh-month">
+                <strong className="text-sm font-semibold text-ink tabular-nums">
+                  {formatCount(total)}
+                </strong>
                 <div className="gh-column" aria-hidden="true">
                   {counts.map(({ game, count }) => (
                     <span
                       key={game}
                       data-game={game}
+                      className="bg-tint"
                       style={{ height: `${(count / monthMax) * 100}%` }}
                     />
                   ))}
                 </div>
                 <span>{t(`month.${month}`)}</span>
                 {summaries.length > 1 && (
-                  <span className="gh-visually-hidden">
+                  <span className="sr-only">
                     {counts
                       .map(({ game, count }) => `${pageName(t, game)} ${t('drawCount', { count })}`)
                       .join(' · ')}
@@ -111,32 +115,32 @@ export function Overview({
           {summaries.length > 1 && (
             <ul className="gh-legend">
               {summaries.map(({ game }) => (
-                <li key={game} data-game={game}>
+                <li key={game} data-game={game} className="gh-legend-item">
                   <span className="gh-dot" aria-hidden="true" />
                   {pageName(t, game)}
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       </div>
-      <section className="gh-card">
-        <h2>{t('resources')}</h2>
+      <Card title={t('resources')}>
         <p className="gh-muted">{t('resources.caption')}</p>
-        <dl className="gh-resource-list">
+        <dl className="grid gap-2">
           {summaries.map(({ game, resources }) => (
-            <div key={game} data-game={game}>
-              <dt>
+            <div key={game} data-game={game} className="gh-resource-row">
+              <dt className="inline-flex items-center gap-1.5">
                 <span className="gh-dot" aria-hidden="true" />
                 {pageName(t, game)}
               </dt>
               <dd>
-                <strong>{formatCount(resources)}</strong> {t(`currency.${game}`)}
+                <strong className="font-semibold tabular-nums">{formatCount(resources)}</strong>{' '}
+                {t(`currency.${game}`)}
               </dd>
             </div>
           ))}
         </dl>
-      </section>
+      </Card>
     </>
   )
 }
@@ -165,8 +169,7 @@ export function GameDetails({
           { label: t('accountCount'), value: accountCount },
         ]}
       />
-      <section className="gh-card" data-game={game}>
-        <h2>{t('pools')}</h2>
+      <Card title={t('pools')} data-game={game}>
         <Bars
           rows={(['featured', 'standard'] as const).map((pool) => ({
             game,
@@ -174,9 +177,8 @@ export function GameDetails({
             count: draws.filter((draw) => draw.pool === pool).length,
           }))}
         />
-      </section>
-      <section className="gh-card" data-game={game}>
-        <h2>{t('history')}</h2>
+      </Card>
+      <Card title={t('history')} data-game={game}>
         {draws.length > shown.length && (
           <p className="gh-muted">
             {t('history.limited', {
@@ -187,10 +189,10 @@ export function GameDetails({
         )}
         <ol className="gh-history">
           {shown.map(({ id, date, item, pool, rarity, account }) => (
-            <li key={`${account.id}:${id}`}>
+            <li key={`${account.id}:${id}`} className="gh-history-row">
               <div className="gh-history-main">
-                <strong>{t(`item.${item}`)}</strong>
-                <span className="gh-muted">
+                <strong className="text-sm font-semibold">{t(`item.${item}`)}</strong>
+                <span className="text-xs text-soft">
                   {t(`pool.${pool}`)}
                   {showAccount && ` · ${accountLabel(t, account)}`}
                 </span>
@@ -199,14 +201,14 @@ export function GameDetails({
                 <span className="gh-rarity" data-rarity={rarity}>
                   {t('rarity', { rarity })}
                 </span>
-                <time className="gh-muted" dateTime={date}>
+                <time className="text-xs text-soft tabular-nums" dateTime={date}>
                   {date}
                 </time>
               </div>
             </li>
           ))}
         </ol>
-      </section>
+      </Card>
     </>
   )
 }
