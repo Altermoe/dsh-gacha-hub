@@ -12,7 +12,7 @@ function Metrics({ items }: { items: readonly Metric[] }) {
   return (
     <dl className="gh-metrics">
       {items.map(({ label, value, hint }) => (
-        <div className="gh-card" key={label}>
+        <div className="gh-metric" key={label}>
           <dt>{label}</dt>
           <dd>{typeof value === 'number' ? formatCount(value) : value}</dd>
           {hint && <dd className="gh-metric-hint">{hint}</dd>}
@@ -112,6 +112,7 @@ export function Overview({
             <ul className="gh-legend">
               {summaries.map(({ game }) => (
                 <li key={game} data-game={game}>
+                  <span className="gh-dot" aria-hidden="true" />
                   {pageName(t, game)}
                 </li>
               ))}
@@ -125,7 +126,10 @@ export function Overview({
         <dl className="gh-resource-list">
           {summaries.map(({ game, resources }) => (
             <div key={game} data-game={game}>
-              <dt>{pageName(t, game)}</dt>
+              <dt>
+                <span className="gh-dot" aria-hidden="true" />
+                {pageName(t, game)}
+              </dt>
               <dd>
                 <strong>{formatCount(resources)}</strong> {t(`currency.${game}`)}
               </dd>
@@ -150,6 +154,8 @@ export function GameDetails({
   draws: readonly DemoDraw[]
   historyLimit: number
 }) {
+  const shown = draws.slice(0, historyLimit)
+  const showAccount = new Set(shown.map(({ account }) => account.id)).size > 1
   return (
     <>
       <Metrics
@@ -159,7 +165,7 @@ export function GameDetails({
           { label: t('accountCount'), value: accountCount },
         ]}
       />
-      <section className="gh-card">
+      <section className="gh-card" data-game={game}>
         <h2>{t('pools')}</h2>
         <Bars
           rows={(['featured', 'standard'] as const).map((pool) => ({
@@ -169,18 +175,27 @@ export function GameDetails({
           }))}
         />
       </section>
-      <section className="gh-card">
+      <section className="gh-card" data-game={game}>
         <h2>{t('history')}</h2>
+        {draws.length > shown.length && (
+          <p className="gh-muted">
+            {t('history.limited', {
+              shown: formatCount(shown.length),
+              total: formatCount(draws.length),
+            })}
+          </p>
+        )}
         <ol className="gh-history">
-          {draws.slice(0, historyLimit).map(({ id, date, item, pool, rarity, account }) => (
+          {shown.map(({ id, date, item, pool, rarity, account }) => (
             <li key={`${account.id}:${id}`}>
-              <div>
+              <div className="gh-history-main">
                 <strong>{t(`item.${item}`)}</strong>
                 <span className="gh-muted">
-                  {t(`pool.${pool}`)} · {accountLabel(t, account)}
+                  {t(`pool.${pool}`)}
+                  {showAccount && ` · ${accountLabel(t, account)}`}
                 </span>
               </div>
-              <div>
+              <div className="gh-history-side">
                 <span className="gh-rarity" data-rarity={rarity}>
                   {t('rarity', { rarity })}
                 </span>

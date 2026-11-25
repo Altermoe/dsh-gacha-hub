@@ -6,6 +6,8 @@ Gacha Hub 是一个独立的 DSH Host 插件 bundle。`cordis.patch.yml` 将插�
 指向包入口。Host 入口 `src/index.ts` 定义侧栏默认页和历史条数的运行时配置。
 Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.pane.tab` 内容和插件管理器的配置页。
 配置页使用 DSH 提供的写入接口，示例记录、导入状态与账号变更均由 Client 管理。
+面板采用数据优先布局：顶部紧凑操作栏集中玩家归属与同步、导入、导出、账号管理等全局操作，
+内容区只保留与抽卡记录直接相关的筛选、指标与图表；当前页面由左侧导航的激活项标识。
 
 ## Hub 与游戏模块的职责
 

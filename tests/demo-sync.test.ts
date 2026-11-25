@@ -28,6 +28,29 @@ function advance(session: Session, id = session.tasks[0]?.request.id): Session {
   return update(session, { type: 'advance', id, at })
 }
 
+test('opens on the overview with every player in view', () => {
+  assert.deepEqual(createDemoSession().view, {
+    page: undefined,
+    player: undefined,
+    account: undefined,
+  })
+})
+
+test('sync started on the all-players overview follows the identified account', () => {
+  let session = update(createDemoSession(), { type: 'start', source: 'local' })
+  session = advance(advance(session))
+  assert.deepEqual(session.view, { page: 'genshin', player: 'a', account: main })
+  assert.equal(session.archive.history.get(main)?.length, 5)
+  assert.deepEqual(session.accountSync.get(main)?.status, {
+    id: 1,
+    source: 'local',
+    step: 'done',
+    added: 3,
+    duplicates: 2,
+  })
+  assert.equal(session.prompt, undefined)
+})
+
 test('only Genshin offers sync, and role resolution uses authorized candidates in priority order', () => {
   assert.deepEqual(gameSyncSources.genshin, ['local', 'miyoushe', 'link'])
   assert.deepEqual(gameSyncSources['star-rail'], [])

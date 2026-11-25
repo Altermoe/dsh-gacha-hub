@@ -17,12 +17,14 @@ export function ActionCard({
   title,
   closeLabel,
   onClose,
+  onEscape,
   focusOn,
   children,
 }: {
   title: string
   closeLabel: string
   onClose: () => void
+  onEscape?: () => void
   focusOn?: string
   children: ReactNode
 }) {
@@ -33,7 +35,15 @@ export function ActionCard({
   }, [focusOn, title])
 
   return (
-    <section className="gh-card gh-action" aria-labelledby={id}>
+    <section
+      className="gh-card gh-action"
+      aria-labelledby={id}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        ;(onEscape ?? onClose)()
+      }}
+    >
       <div className="gh-action-heading">
         <h2 id={id} ref={heading} tabIndex={-1}>
           {title}
@@ -93,6 +103,7 @@ export function TransferPreview({
   t,
   action,
   initialGame,
+  suggestedGame,
   initialAccount,
   player,
   archive,
@@ -102,13 +113,14 @@ export function TransferPreview({
   t: Translate
   action: Transfer
   initialGame: Game | undefined
+  suggestedGame: Game | undefined
   initialAccount: AccountId | undefined
   player: Player | undefined
   archive: DemoArchive
   onImport: (game: Game, selection: readonly ImportSelection[]) => void
   onExport: (count: number) => void
 }) {
-  const [game, setGame] = useState(initialGame)
+  const [game, setGame] = useState<Game | undefined>(initialGame ?? suggestedGame)
 
   return (
     <>
@@ -306,6 +318,7 @@ export function AccountManager({
 
   return (
     <div className="gh-account-list">
+      <p className="gh-muted">{t('account.autoSave')}</p>
       {games.map((game) => {
         const group = accounts.filter((account) => account.game === game)
         if (!group.length) return null
@@ -333,38 +346,45 @@ function AccountForm({
 }) {
   const [alias, setAlias] = useState(account.alias ?? '')
   const [player, setPlayer] = useState(account.player)
-  const changed = alias.trim() !== (account.alias ?? '') || player !== account.player
+
+  function commit(nextAlias = alias, nextPlayer = player) {
+    const trimmed = nextAlias.trim()
+    if (trimmed === (account.alias ?? '') && nextPlayer === account.player) return
+    onSave({ ...account, alias: trimmed, player: nextPlayer })
+  }
 
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        onSave({ ...account, alias: alias.trim(), player })
+        commit()
       }}
     >
       <fieldset className="gh-account-form">
         <legend>{t('account.uid', { uid: account.uid })}</legend>
         <label className="gh-field">
-          <span>{t('account.alias')}</span>
+          <span>{t('account.aliasHint')}</span>
           <input
             value={alias}
             maxLength={32}
             placeholder={account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid}
             onChange={(event) => setAlias(event.currentTarget.value)}
+            onBlur={() => commit()}
           />
         </label>
         <label className="gh-field">
           <span>{t('player')}</span>
           <select
             value={player}
-            onChange={(event) => setPlayer(event.currentTarget.value as Player)}
+            onChange={(event) => {
+              const next = event.currentTarget.value as Player
+              setPlayer(next)
+              commit(alias, next)
+            }}
           >
             <PlayerOptions t={t} />
           </select>
         </label>
-        <button type="submit" disabled={!changed}>
-          {t('account.save')}
-        </button>
       </fieldset>
     </form>
   )

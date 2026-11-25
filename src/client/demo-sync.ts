@@ -142,7 +142,7 @@ export type DemoEvent =
 export function createDemoSession(): DemoSession {
   return {
     archive: createDemoArchive(),
-    view: { page: undefined, player: 'a', account: undefined },
+    view: { page: undefined, player: undefined, account: undefined },
     nextId: 1,
     prompt: undefined,
     tasks: [],

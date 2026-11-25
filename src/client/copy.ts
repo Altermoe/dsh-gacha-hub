@@ -20,6 +20,10 @@ export function pageName(t: Translate, page: Page): string {
   return t(page === 'overview' ? 'overview' : `game.${page}`)
 }
 
+export function navName(t: Translate, page: Page): string {
+  return t(page === 'overview' ? 'overview' : `game.short.${page}`)
+}
+
 export function accountName(t: Translate, account: DemoAccount): string {
   return (
     account.alias || (account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid)

@@ -1,8 +1,10 @@
-import { useEffect, useRef, type Dispatch, type Ref } from 'react'
-import { ActionCard } from './Actions.js'
-import { accountName, formatCount, type Translate } from './copy.js'
+import { useEffect, useRef, useState, type Dispatch } from 'react'
+import type { Game, Page } from '../preferences.js'
+import { ActionCard, GamePicker } from './Actions.js'
+import { accountName, type Translate } from './copy.js'
 import type { DemoAccount } from './demo.js'
 import {
+  gameSyncSources,
   sampleLinkAccess,
   sampleLinks,
   sampleMiyousheAccess,
@@ -13,11 +15,7 @@ import {
   type SyncTask,
 } from './demo-sync.js'
 
-export type StartSync = (
-  source: SyncSource,
-  opener: HTMLButtonElement,
-  changeRole?: boolean,
-) => void
+export type StartSync = (source: SyncSource, changeRole?: boolean) => void
 
 export function SyncSources({
   t,
@@ -32,18 +30,18 @@ export function SyncSources({
 }) {
   return (
     <div className="gh-toolbar">
-      {sources.map((source, index) => (
+      {sources.map((source) => (
         <button
           key={source}
           type="button"
-          className={index === 0 && !account ? 'gh-primary' : undefined}
-          onClick={(event) => onStart(source, event.currentTarget)}
+          className={source === sources[0] ? 'gh-primary' : undefined}
+          onClick={() => onStart(source)}
         >
           {t(`sync.action.${source}`)}
         </button>
       ))}
       {account && sources.includes('miyoushe') && (
-        <button type="button" onClick={(event) => onStart('miyoushe', event.currentTarget, true)}>
+        <button type="button" onClick={() => onStart('miyoushe', true)}>
           {t('sync.changeRole')}
         </button>
       )}
@@ -51,86 +49,85 @@ export function SyncSources({
   )
 }
 
-export function AccountSummary({
+export function SyncPanel({
+  t,
+  page,
+  games,
+  account,
+  sync,
+  initialGame,
+  onStart,
+}: {
+  t: Translate
+  page: Page
+  games: readonly Game[]
+  account: DemoAccount | undefined
+  sync: AccountSync | undefined
+  initialGame: Game | undefined
+  onStart: StartSync
+}) {
+  const [game, setGame] = useState<Game | undefined>(initialGame)
+
+  if (page === 'overview') {
+    const resolved = game ?? (games.length === 1 ? games[0] : undefined)
+    return (
+      <>
+        {initialGame === undefined && games.length > 1 && (
+          <GamePicker t={t} game={resolved} options={games} onChange={setGame} />
+        )}
+        {resolved && <SyncSources t={t} sources={gameSyncSources[resolved]} onStart={onStart} />}
+      </>
+    )
+  }
+
+  const sources = gameSyncSources[page]
+  const fallback = sources[0]
+  return (
+    <>
+      {account && <SyncAccount t={t} account={account} sync={sync} fallback={fallback} />}
+      <SyncSources t={t} sources={sources} onStart={onStart} account={account !== undefined} />
+    </>
+  )
+}
+
+function SyncAccount({
   t,
   account,
-  sources,
   sync,
-  heading,
-  onStart,
-  onRetry,
+  fallback,
 }: {
   t: Translate
   account: DemoAccount
-  sources: readonly SyncSource[]
   sync: AccountSync | undefined
-  heading: Ref<HTMLHeadingElement>
-  onStart: StartSync
-  onRetry: () => void
+  fallback: SyncSource | undefined
 }) {
+  const last = sync?.lastSuccess
   const name = accountName(t, account)
-  const date = sync?.lastSuccess?.at
-  const source = sync?.lastSuccess?.source ?? sources[0]
-  const status = sync?.status
-  const uid = t('account.uid', { uid: account.uid })
-  const hasAlias = name !== account.uid
-
   return (
-    <section className="gh-card gh-account-summary" data-game={account.game}>
-      <div>
-        <h2 ref={heading} tabIndex={-1}>
-          {hasAlias ? name : uid}
-        </h2>
-        <div className="gh-account-meta gh-muted">
-          {hasAlias && <span>{uid}</span>}
-          <span>{t('account.owner', { player: t(`player.${account.player}`) })}</span>
-        </div>
-      </div>
-      {source && (
-        <div className="gh-account-sync">
-          <p className="gh-muted">
-            {date
-              ? t('sync.lastSuccess', {
-                  source: t(`sync.source.${source}`),
-                  date: new Date(date).toLocaleString([], {
-                    dateStyle: 'short',
-                    timeStyle: 'short',
-                  }),
-                })
-              : t('sync.nextSource', { source: t(`sync.source.${source}`) })}
-          </p>
-          <div className="gh-account-sync-actions">
-            <button
-              type="button"
-              className={status?.step === 'failed' ? undefined : 'gh-primary'}
-              disabled={status?.step === 'fetch'}
-              onClick={(event) => onStart(source, event.currentTarget)}
-            >
-              {t('sync.now')}
-            </button>
-            <details className="gh-source-menu">
-              <summary>{t('sync.changeSource')}</summary>
-              <SyncSources t={t} sources={sources} onStart={onStart} account />
-            </details>
-          </div>
-        </div>
+    <div className="gh-sync-account">
+      <strong>{name}</strong>
+      {name !== account.uid && (
+        <span className="gh-muted">{t('account.uid', { uid: account.uid })}</span>
       )}
-      <p className="gh-sync-status" data-state={status?.step} role="status">
-        {status?.step === 'fetch' && t('sync.fetching')}
-        {status?.step === 'done' &&
-          t('sync.result', {
-            added: formatCount(status.added),
-            duplicates: formatCount(status.duplicates),
+      <span className="gh-muted">
+        {t('account.owner', { player: t(`player.${account.player}`) })}
+      </span>
+      {last ? (
+        <span className="gh-muted">
+          {t('sync.lastSuccess', {
+            source: t(`sync.source.${last.source}`),
+            date: new Date(last.at).toLocaleString([], {
+              dateStyle: 'short',
+              timeStyle: 'short',
+            }),
           })}
-        {status?.step === 'failed' &&
-          t('sync.failed', { source: t(`sync.source.${status.source}`) })}
-      </p>
-      {status?.step === 'failed' && (
-        <button className="gh-primary gh-retry" type="button" onClick={onRetry}>
-          {t('sync.retry')}
-        </button>
-      )}
-    </section>
+        </span>
+      ) : fallback ? (
+        <span className="gh-muted">
+          {t('sync.nextSource', { source: t(`sync.source.${fallback}`) })}
+        </span>
+      ) : null}
+    </div>
   )
 }
 
@@ -153,6 +150,7 @@ export function SyncPromptCard({
       focusOn={`${request.id}:${prompt.step}`}
       closeLabel={t(blocked ? 'close' : 'cancel')}
       onClose={() => (blocked ? onClose() : dispatch({ type: 'cancel' }))}
+      onEscape={onClose}
     >
       {prompt.step === 'input' &&
         (request.source === 'miyoushe' ? (
