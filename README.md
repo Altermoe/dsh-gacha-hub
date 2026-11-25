@@ -5,8 +5,8 @@
 当前版本提供 DSH Web 右侧面板的前端 MVP。原神和崩坏：星穹铁道页面使用合成示例数据，
 可体验跨游戏总览、玩家和账号筛选、账号管理以及导入和导出预览。模拟导入和账号变更保存在当前面板内。
 顶部只保留一条紧凑操作栏：玩家归属、同步、导入、导出和账号管理都集中在这里；同步、导入、导出和
-账号管理以 DSH 弹窗打开，内容区只放与抽卡记录直接相关的筛选、指标和图表；当前页面由左侧导航的
-激活项标识。
+账号管理以贴合 DSH 风格的扁平弹窗打开，内容区只放与抽卡记录直接相关的筛选、指标和图表；当前页面
+由左侧导航的激活项标识。
 
 ## 项目目标
 
@@ -65,6 +65,7 @@ pnpm run check
 ├── icon.svg               # 原创插件图标
 ├── package.json           # 包导出、DSH bundle 和开发脚本
 ├── tsconfig.build.json    # 发布构建配置
+├── uno.config.ts          # UnoCSS 主题映射与 gh-* 组件 shortcuts
 ├── vite.config.mjs        # Client 构建和本地链接热更新
 └── tsconfig.json          # 源码与测试的严格类型检查
 ```
@@ -75,6 +76,11 @@ pnpm run check
 - 优先使用 DSH 已提供的服务、事件和扩展点，不直接修改 DSH 安装目录或用户 profile。
 - 新增运行时代码时，同步更新 `package.json` 的 `files` 和 `exports`；新增 UI 时再声明 `dsh.client`。
 - 用户可见文本放入 `locale/`，不要硬编码到运行时逻辑中。
+- 面板样式以 UnoCSS（`preset-wind4`）工具类和 Radix UI 原语为基础：颜色、圆角、字号映射
+  `--dsw-*` Host 主题 token，组件样式集中定义在 `uno.config.ts` 的 `gh-*` shortcuts 中，
+  `src/client/styles/base.css` 只保留作用域内的浏览器默认样式归一化和 Radix 进出场动画。
+- 不要 import 任何 Harness Client 包（例如 `@deepseek-ai/dsh-client-ui-primitives`）；控件行为由
+  Radix 原语提供，并保持与 DSH 一致的外观、焦点环、键盘操作和 Escape 关闭行为。
 - 对外行为需要测试；纯函数优先于依赖完整 Host 的测试。
 - 不把密钥、令牌或个人数据写入仓库、日志、测试快照或提交信息。
 
@@ -88,7 +94,7 @@ dsh plugin --profile web add "link:$PWD"
 ```
 
 打开一个会话，展开右侧边栏，在开始页或**更多工具**中选择 **Gacha Hub**。总览可同时勾选多款游戏，
-要看账号历史可进入一款游戏；同步、导入、导出和账号管理在顶部操作栏，点击后以 DSH 弹窗打开。
+要看账号历史可进入一款游戏；同步、导入、导出和账号管理在顶部操作栏，点击后以面板内弹窗打开。
 原神示例的导入预览列出两个账号，可分别勾选，确认后可在总览核对抽数。
 
 ### 热更新开发

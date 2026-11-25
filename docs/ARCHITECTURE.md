@@ -7,8 +7,8 @@ Gacha Hub 是一个独立的 DSH Host 插件 bundle。`cordis.patch.yml` 将插�
 Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.pane.tab` 内容和插件管理器的配置页。
 配置页使用 DSH 提供的写入接口，示例记录、导入状态与账号变更均由 Client 管理。
 面板采用数据优先布局：顶部紧凑操作栏集中玩家归属与同步、导入、导出、账号管理等全局操作，
-这些操作的面板通过 DSH Modal 以弹窗打开，并复用 DSH 提供的弹窗交互；内容区只保留与抽卡记录
-直接相关的筛选、指标与图表；当前页面由左侧导航的激活项标识。
+这些操作的面板通过插件自有的 Radix Dialog 以弹窗打开，焦点陷阱、Esc 关闭与遮罩行为对齐 DSH；
+内容区只保留与抽卡记录直接相关的筛选、指标与图表；当前页面由左侧导航的激活项标识。
 
 ## Hub 与游戏模块的职责
 
@@ -53,15 +53,37 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 - 所有注册归属于插件 Context，卸载时必须释放。
 - 会话事实以 DSH Session 日志为准；插件缓存应可重建。
 - 需要 UI 时，新增 Client 入口、声明 `dsh.client`，通过 Slot 注册组件，并复用 Host 主题 token。
+- 不 import 任何 Harness Client 包。控件用 Radix 原语自行组合，行为（对话框焦点与 Escape、
+  下拉菜单键盘操作、复选框语义）与宿主一致，样式只引用 `--dsw-*` token。
 - 需要配置时，导出 Cordis `Config` schema，并在 `cordis.patch.yml` 仅声明安全默认值。
 - 需要持久化时，先选定当前 DSH 支持的存储服务；不要直接写用户 profile 或创造不可重放的 Session 事件。
+
+## 界面技术方案
+
+2026-11-25 起，面板视觉采用「UnoCSS 工具类 + Radix 原语」的扁平圆角方案，替代原先 987 行的
+手写 `panel.css`。目标是让插件在 DSH 内看起来像宿主的一部分，同时不依赖宿主 Client 包的内部实现。
+
+- **工具类**：`uno.config.ts` 使用 `preset-wind4`。颜色、圆角、字号都映射到 `--dsw-*` 主题
+  token（例如 `canvas` → `--dsw-alias-bg-base`、`tint` → 按游戏绑定的状态色），所以浅色/深色
+  主题由宿主切换，插件不维护第二套配色。组件级样式集中在 `gh-*` shortcuts，JSX 只引用语义类名。
+- **原语**：对话框、下拉菜单、单选列表、复选框和 tooltip 来自 Radix UI。插件不 import
+  `@deepseek-ai/dsh-client-ui-primitives` 等 Harness Client 包，避免宿主内部改动直接击穿面板。
+- **CSS 边界**：`src/client/styles/base.css` 只包含作用域在 `.gh-scope` 内的浏览器默认样式归一化、
+  按游戏绑定的 `--gh-tint` 变量、number 输入的浏览器控件样式与 Radix 的进出场动画。UnoCSS 在
+  `:root/:host` 上生成的主题变量会在注入前改绑到 `.gh-scope`，避免 `--spacing`、`--text-*-fontSize`
+  这类通用变量泄漏给宿主或其他插件。样式在 `apply()` 中注入一次，插件卸载时移除；不放宽全局
+  reset，也不改宿主 DOM。
+- **构建产物**：Client 入口把样式作为字符串内联进 `lib/client.js`；Vite 只 external `react`、
+  `react/jsx-runtime`、`react-dom`（均在 DSH 平台模块表内，devDependencies 固定为 React 18.3.1
+  与宿主一致），其余依赖打进插件 bundle。`tests/client-build.test.ts` 校验 external 清单与样式内联，
+  `tests/client-styles.test.ts` 校验主题变量作用域和「不 import Harness Client 包」。
 
 ## 构建与发布
 
 TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和提交配置，`tsconfig.build.json`
 将 Host 入口和米游社请求服务编译到 `lib/`。Vite 将 Client 入口打包为 DSH ModuleLoader 可装载的
-`lib/client.js`，React 与 DSH 平台模块（含弹窗所在的 `@deepseek-ai/dsh-client-ui-primitives`）由
-DSH Web 提供。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
+`lib/client.js`，React 与 `react-dom` 由 DSH Web 的平台模块表提供，Radix 原语按需打进插件自己的
+Client 产物。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
 
 `lib/` 是生成物，不提交到 Git。打包前由 `prepack` 自动清理并重建；`files` 白名单控制发布内容。
 

@@ -60,5 +60,7 @@
 
 另从相同初始数据验证一次只勾选小号 B 的导入。即使预览从主号 A 页打开，确认后也应为 A 有 2 抽、B 有 3 抽。
 阶段 1 用这组样例走查原型，阶段 3 起把数值断言加入 Node.js 内置测试，阶段 5 在 DSH Client 中复走操作。
-Client 组件通过 Slot 注册，采用 Host 主题 token，用户可见文案同步写入 `locale/zh.json` 和 `locale/en.json`。在开发用 Host 验证键盘操作、窄面板切换，以及组件卸载、重新装载后菜单只出现一次。
+Client 组件通过 Slot 注册，采用 Host 主题 token；样式使用 UnoCSS（`preset-wind4`）工具类和 Radix 原语，
+组件级样式集中在 `uno.config.ts` 的 shortcuts，不 import Harness Client 包。用户可见文案同步写入
+`locale/zh.json` 和 `locale/en.json`。在开发用 Host 验证键盘操作、窄面板切换，以及组件卸载、重新装载后菜单只出现一次。
 每次行为变更随附测试并运行 `pnpm run check`。引入 Client 入口或运行资源时，核对 `dsh.client`、`exports`、`files` 和 `dsh.bundle.patch`，再用 `pnpm pack --dry-run` 检查发布清单。
