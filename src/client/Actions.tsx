@@ -1,144 +1,293 @@
-import { useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { games, type Game } from '../preferences.js'
-import { accountLabel, formatCount, pageName, type Translate } from './copy.js'
-import { getDraws, getImportPreview, players, type DemoAccount, type Player } from './demo.js'
+import { accountLabel, accountName, formatCount, pageName, type Translate } from './copy.js'
+import {
+  getImportPreview,
+  players,
+  type AccountId,
+  type DemoAccount,
+  type DemoArchive,
+  type ImportSelection,
+  type Player,
+} from './demo.js'
 
-type AccountId = DemoAccount['id']
 type Transfer = 'import' | 'export'
+
+export function ActionCard({
+  title,
+  closeLabel,
+  onClose,
+  focusOn,
+  children,
+}: {
+  title: string
+  closeLabel: string
+  onClose: () => void
+  focusOn?: string
+  children: ReactNode
+}) {
+  const id = useId()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    heading.current?.focus()
+  }, [focusOn, title])
+
+  return (
+    <section className="gh-card gh-action" aria-labelledby={id}>
+      <div className="gh-action-heading">
+        <h2 id={id} ref={heading} tabIndex={-1}>
+          {title}
+        </h2>
+        <button type="button" onClick={onClose}>
+          {closeLabel}
+        </button>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+export function PlayerOptions({ t }: { t: Translate }) {
+  return players.map((player) => (
+    <option key={player} value={player}>
+      {t(`player.${player}`)}
+    </option>
+  ))
+}
+
+export function GamePicker({
+  t,
+  game,
+  options = games,
+  onChange,
+}: {
+  t: Translate
+  game: Game | undefined
+  options?: readonly Game[]
+  onChange: (game: Game) => void
+}) {
+  return (
+    <label className="gh-field">
+      <span>{t('games')}</span>
+      <select
+        value={game ?? ''}
+        onChange={(event) => {
+          const value = options.find((option) => option === event.currentTarget.value)
+          if (value) onChange(value)
+        }}
+      >
+        <option value="" disabled>
+          {t('chooseGame')}
+        </option>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {pageName(t, option)}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 export function TransferPreview({
   t,
   action,
-  chooseGame,
   initialGame,
   initialAccount,
-  accounts,
-  imported,
-  onConfirm,
+  player,
+  archive,
+  onImport,
+  onExport,
 }: {
   t: Translate
   action: Transfer
-  chooseGame: boolean
-  initialGame: Game | ''
+  initialGame: Game | undefined
   initialAccount: AccountId | undefined
-  accounts: readonly DemoAccount[]
-  imported: ReadonlySet<AccountId>
-  onConfirm: (ids: readonly AccountId[], count: number) => void
+  player: Player | undefined
+  archive: DemoArchive
+  onImport: (game: Game, selection: readonly ImportSelection[]) => void
+  onExport: (count: number) => void
 }) {
   const [game, setGame] = useState(initialGame)
-  const options = game === '' ? [] : accounts.filter((account) => account.game === game)
-  const rows =
-    action === 'import'
-      ? (game === '' ? [] : getImportPreview(game, options, imported)).map(
-          ({ account, added, duplicates }) => ({
-            account,
-            count: added,
-            detail: t('import.row', { added, duplicates }),
-          }),
-        )
-      : options.map((account) => {
-          const count = getDraws([account], imported).length
-          return { account, count, detail: t('drawCount', { count: formatCount(count) }) }
-        })
 
   return (
     <>
       <p className="gh-muted">{t(action === 'import' ? 'import.source' : 'export.scope')}</p>
-      {chooseGame && (
-        <label className="gh-field">
-          <span>{t('games')}</span>
-          <select
-            value={game}
-            onChange={(event) => setGame(event.currentTarget.value as Game | '')}
-          >
-            <option value="" disabled>
-              {t('chooseGame')}
-            </option>
-            {games.map((option) => (
-              <option key={option} value={option}>
-                {pageName(t, option)}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      {game !== '' && (
-        <>
-          {action === 'import' && (
-            <p className="gh-muted gh-note">
-              {t('import.otherGame', {
-                game: pageName(t, game === 'genshin' ? 'star-rail' : 'genshin'),
-              })}
-            </p>
-          )}
-          {rows.length > 0 ? (
-            <TransferAccounts
-              key={game}
-              t={t}
-              action={action}
-              rows={rows}
-              initialAccount={
-                action === 'export' && game === initialGame ? initialAccount : undefined
-              }
-              onConfirm={onConfirm}
-            />
-          ) : (
-            <p>{t(`${action}.none`)}</p>
-          )}
-        </>
-      )}
+      {initialGame === undefined && <GamePicker t={t} game={game} onChange={setGame} />}
+      {game &&
+        (action === 'import' ? (
+          <ImportPreview
+            key={game}
+            t={t}
+            game={game}
+            player={player ?? 'me'}
+            archive={archive}
+            onConfirm={(selection) => onImport(game, selection)}
+          />
+        ) : (
+          <ExportPreview
+            key={game}
+            t={t}
+            accounts={archive.accounts.filter(
+              (account) => account.game === game && (!player || player === account.player),
+            )}
+            history={archive.history}
+            initialAccount={initialAccount}
+            onConfirm={onExport}
+          />
+        ))}
     </>
   )
 }
 
-function TransferAccounts({
+function ImportPreview({
   t,
-  action,
-  rows,
+  game,
+  player,
+  archive,
+  onConfirm,
+}: {
+  t: Translate
+  game: Game
+  player: Player
+  archive: DemoArchive
+  onConfirm: (selection: readonly ImportSelection[]) => void
+}) {
+  const id = useId()
+  const rows = getImportPreview(game, archive)
+  const [selection, setSelection] = useState<ReadonlySet<string>>(
+    () => new Set(rows.map(({ uid }) => uid)),
+  )
+  const [owners, setOwners] = useState<ReadonlyMap<string, Player>>(() => new Map())
+
+  return (
+    <>
+      <p className="gh-muted gh-note">
+        {t('import.otherGame', { game: pageName(t, game === 'genshin' ? 'star-rail' : 'genshin') })}
+      </p>
+      <fieldset className="gh-transfer-list">
+        <legend className="gh-visually-hidden">{t('account')}</legend>
+        {rows.map(({ uid, account, added, duplicates, invalid }) => (
+          <div key={uid} className="gh-transfer-row">
+            <label className="gh-check-choice">
+              <input
+                type="checkbox"
+                checked={selection.has(uid)}
+                aria-describedby={`${id}-${uid}`}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked
+                  setSelection((before) => toggleSelection(before, uid, checked))
+                }}
+              />
+              <strong>
+                {t('account.uid', { uid })}
+                {account &&
+                  (account.alias || account.defaultAlias) &&
+                  ` · ${accountName(t, account)}`}
+              </strong>
+            </label>
+            <p id={`${id}-${uid}`} className="gh-muted">
+              {t('import.row', { added, duplicates, invalid })}
+            </p>
+            {account ? (
+              <p className="gh-muted">
+                {t('account.owner', { player: t(`player.${account.player}`) })}
+              </p>
+            ) : (
+              <label className="gh-field">
+                <span>{t('import.newOwner')}</span>
+                <select
+                  value={owners.get(uid) ?? player}
+                  disabled={!selection.has(uid)}
+                  onChange={(event) => {
+                    const owner = event.currentTarget.value as Player
+                    setOwners((before) => new Map(before).set(uid, owner))
+                  }}
+                >
+                  <PlayerOptions t={t} />
+                </select>
+              </label>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          className="gh-primary"
+          disabled={selection.size === 0}
+          onClick={() =>
+            onConfirm(
+              rows
+                .filter(({ uid }) => selection.has(uid))
+                .map(({ uid, account }) => ({
+                  uid,
+                  player: account?.player ?? owners.get(uid) ?? player,
+                })),
+            )
+          }
+        >
+          {t('import.apply')}
+        </button>
+      </fieldset>
+    </>
+  )
+}
+
+function toggleSelection<T>(before: ReadonlySet<T>, item: T, checked: boolean): ReadonlySet<T> {
+  const next = new Set(before)
+  if (checked) next.add(item)
+  else next.delete(item)
+  return next
+}
+
+function ExportPreview({
+  t,
+  accounts,
+  history,
   initialAccount,
   onConfirm,
 }: {
   t: Translate
-  action: Transfer
-  rows: readonly { account: DemoAccount; count: number; detail: string }[]
+  accounts: readonly DemoAccount[]
+  history: DemoArchive['history']
   initialAccount: AccountId | undefined
-  onConfirm: (ids: readonly AccountId[], count: number) => void
+  onConfirm: (count: number) => void
 }) {
-  const [selected, setSelected] = useState<readonly AccountId[]>(() =>
-    initialAccount === undefined ? rows.map(({ account }) => account.id) : [initialAccount],
+  const [selected, setSelected] = useState<ReadonlySet<AccountId>>(
+    () => new Set(initialAccount === undefined ? accounts.map(({ id }) => id) : [initialAccount]),
   )
-  const count = rows.reduce(
-    (total, row) => (selected.includes(row.account.id) ? total + row.count : total),
-    0,
-  )
+  const chosen = accounts.filter(({ id }) => selected.has(id))
+  const count = chosen.reduce((total, { id }) => total + (history.get(id)?.length ?? 0), 0)
+  if (accounts.length === 0) return <p>{t('export.none')}</p>
 
   return (
-    <fieldset className="gh-choice-list">
+    <fieldset className="gh-transfer-list">
       <legend className="gh-visually-hidden">{t('account')}</legend>
-      {rows.map(({ account, detail }) => (
-        <label key={account.id}>
+      {accounts.map((account) => (
+        <label className="gh-transfer-row gh-check-choice" key={account.id}>
           <input
             type="checkbox"
-            checked={selected.includes(account.id)}
+            checked={selected.has(account.id)}
             onChange={(event) => {
               const checked = event.currentTarget.checked
-              setSelected((before) =>
-                checked ? [...before, account.id] : before.filter((id) => id !== account.id),
-              )
+              setSelected((before) => toggleSelection(before, account.id, checked))
             }}
           />
           <span>
-            {accountLabel(t, account)} <small>{detail}</small>
+            <strong>{accountLabel(t, account)}</strong>
+            <small className="gh-muted">
+              {t('drawCount', { count: formatCount(history.get(account.id)?.length ?? 0) })} ·{' '}
+              {t(`player.${account.player}`)}
+            </small>
           </span>
         </label>
       ))}
       <button
         type="button"
         className="gh-primary"
-        disabled={selected.length === 0}
-        onClick={() => onConfirm(selected, count)}
+        disabled={chosen.length === 0}
+        onClick={() => onConfirm(count)}
       >
-        {t(`${action}.apply`)}
+        {t('export.apply')}
       </button>
     </fieldset>
   )
@@ -154,6 +303,7 @@ export function AccountManager({
   onSave: (account: DemoAccount) => void
 }) {
   if (accounts.length === 0) return <p>{t('account.none')}</p>
+
   return (
     <div className="gh-account-list">
       {games.map((game) => {
@@ -193,13 +343,13 @@ function AccountForm({
       }}
     >
       <fieldset className="gh-account-form">
-        <legend>{t('account.uid', { tail: account.uidTail })}</legend>
+        <legend>{t('account.uid', { uid: account.uid })}</legend>
         <label className="gh-field">
           <span>{t('account.alias')}</span>
           <input
             value={alias}
             maxLength={32}
-            placeholder={t(`account.${account.defaultAlias}`)}
+            placeholder={account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid}
             onChange={(event) => setAlias(event.currentTarget.value)}
           />
         </label>
@@ -209,11 +359,7 @@ function AccountForm({
             value={player}
             onChange={(event) => setPlayer(event.currentTarget.value as Player)}
           >
-            {players.map((option) => (
-              <option key={option} value={option}>
-                {t(`player.${option}`)}
-              </option>
-            ))}
+            <PlayerOptions t={t} />
           </select>
         </label>
         <button type="submit" disabled={!changed}>

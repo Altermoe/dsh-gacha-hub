@@ -20,9 +20,16 @@ export function pageName(t: Translate, page: Page): string {
   return t(page === 'overview' ? 'overview' : `game.${page}`)
 }
 
+export function accountName(t: Translate, account: DemoAccount): string {
+  return (
+    account.alias || (account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid)
+  )
+}
+
 export function accountLabel(t: Translate, account: DemoAccount): string {
+  if (!account.alias && !account.defaultAlias) return t('account.uid', { uid: account.uid })
   return t('account.label', {
-    alias: account.alias || t(`account.${account.defaultAlias}`),
-    tail: account.uidTail,
+    alias: accountName(t, account),
+    tail: account.uid.slice(-4),
   })
 }

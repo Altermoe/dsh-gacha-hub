@@ -58,7 +58,7 @@
   font-size: 12px;
 }
 
-.gacha-hub :is(button, select, input:not([type='checkbox'])) {
+.gacha-hub :is(button, select, summary, input:not([type='checkbox'])) {
   min-width: 0;
   min-height: 34px;
   padding: 5px 10px;
@@ -69,21 +69,21 @@
   font: inherit;
 }
 
-.gacha-hub :is(button, select, input[type='checkbox']) {
+.gacha-hub :is(button, select, summary, input[type='checkbox']) {
   cursor: pointer;
 }
 .gacha-hub input[type='checkbox'] {
   margin: 0;
   accent-color: var(--gh-accent);
 }
-.gacha-hub button {
+.gacha-hub :is(button, summary) {
   font-weight: 600;
 }
 .gacha-hub button:disabled {
   opacity: 0.5;
   cursor: default;
 }
-.gacha-hub button:hover:not(:disabled) {
+.gacha-hub :is(button, summary):hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
 }
 .gacha-hub button.gh-primary {
@@ -94,7 +94,7 @@
 .gacha-hub button.gh-primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--dsw-alias-button-primary-fill) 84%, var(--gh-surface));
 }
-.gacha-hub :is(button, select, input):focus-visible {
+.gacha-hub :is(button, select, summary, input, h2):focus-visible {
   outline: 2px solid var(--gh-accent);
   outline-offset: 2px;
 }
@@ -210,6 +210,9 @@
 }
 .gacha-hub .gh-filters > .gh-field {
   flex: 1 1 110px;
+}
+.gacha-hub .gh-filters > .gh-account-picker {
+  flex: 2 1 185px;
 }
 .gacha-hub .gh-game-filter {
   display: flex;
@@ -391,10 +394,62 @@
   background: color-mix(in srgb, var(--gh-accent) 16%, var(--gh-surface));
 }
 
-.gacha-hub .gh-action,
-.gacha-hub .gh-empty {
+.gacha-hub :is(.gh-action, .gh-empty, .gh-game-sync, .gh-account-summary, .gh-link-form) {
   display: grid;
   gap: 10px;
+}
+.gacha-hub :is(.gh-game-sync, .gh-account-summary) {
+  border-color: color-mix(in srgb, var(--gh-game-color) 35%, var(--gh-line));
+}
+.gacha-hub .gh-account-summary h2 {
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+.gacha-hub .gh-account-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+}
+.gacha-hub .gh-account-sync {
+  display: grid;
+  gap: 7px;
+  padding-top: 9px;
+  border-top: 1px solid var(--gh-line);
+}
+.gacha-hub .gh-account-sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px;
+}
+.gacha-hub .gh-source-menu {
+  min-width: 0;
+}
+.gacha-hub .gh-source-menu[open] .gh-toolbar {
+  margin-top: 6px;
+}
+.gacha-hub .gh-source-menu summary {
+  width: fit-content;
+  line-height: 22px;
+}
+.gacha-hub .gh-source-menu[open] {
+  flex: 1 1 165px;
+}
+.gacha-hub .gh-role-list {
+  display: grid;
+  gap: 6px;
+}
+.gacha-hub .gh-role-list button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 3px 10px;
+  padding: 8px 10px;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
 }
 .gacha-hub .gh-action-heading {
   display: flex;
@@ -407,29 +462,38 @@
   border-radius: var(--dsw-radius-xs);
   background: var(--dsw-alias-interactive-bg-hover);
 }
-.gacha-hub .gh-choice-list,
+.gacha-hub .gh-transfer-list,
 .gacha-hub .gh-account-list {
   display: grid;
   gap: 8px;
 }
-.gacha-hub .gh-choice-list label {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding: 8px;
+.gacha-hub .gh-transfer-row {
+  display: grid;
+  gap: 5px;
+  padding: 10px;
   border: 1px solid var(--gh-line);
   border-radius: var(--dsw-radius-sm);
-  cursor: pointer;
   overflow-wrap: anywhere;
 }
-.gacha-hub .gh-choice-list input {
+.gacha-hub .gh-transfer-row:has(:checked) {
+  border-color: color-mix(in srgb, var(--gh-accent) 38%, var(--gh-line));
+  background: color-mix(in srgb, var(--gh-accent) 5%, var(--gh-surface));
+}
+.gacha-hub .gh-check-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+}
+.gacha-hub .gh-check-choice input {
+  flex: none;
   margin-top: 3px;
 }
-.gacha-hub .gh-choice-list small {
+.gacha-hub .gh-check-choice small {
   display: block;
-  color: var(--gh-muted);
 }
-.gacha-hub :is(.gh-choice-list, .gh-empty) button {
+.gacha-hub :is(.gh-transfer-list, .gh-empty) > button,
+.gacha-hub .gh-retry {
   justify-self: start;
 }
 .gacha-hub .gh-account-list section {
@@ -453,14 +517,23 @@
 .gacha-hub .gh-account-form .gh-field {
   flex: 1 1 100px;
 }
-.gacha-hub .gh-status:empty {
-  height: 0;
-  margin-top: -12px;
+.gacha-hub :is(.gh-status, .gh-sync-status):empty {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
-.gacha-hub .gh-status:not(:empty) {
+.gacha-hub :is(.gh-status, .gh-sync-status):not(:empty) {
   padding: 7px 10px;
   border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.gacha-hub .gh-status:not(:empty),
+.gacha-hub .gh-sync-status[data-state='done'] {
   background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 13%, var(--gh-surface));
+}
+.gacha-hub .gh-sync-status[data-state='failed'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 13%, var(--gh-surface));
 }
 .gacha-hub .gh-visually-hidden {
   position: absolute;

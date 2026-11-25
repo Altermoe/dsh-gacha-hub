@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
 import {
   defaultHistoryLimit,
   defaultPage,
@@ -7,16 +7,35 @@ import {
   type Game,
   type Page,
 } from '../preferences.js'
-import { AccountManager, TransferPreview } from './Actions.js'
+import {
+  AccountManager,
+  ActionCard,
+  GamePicker,
+  PlayerOptions,
+  TransferPreview,
+} from './Actions.js'
 import { accountLabel, formatCount, pageName, type Label, type Translate } from './copy.js'
 import { GameDetails, Overview } from './Dashboard.js'
-import { demoAccounts, getDraws, players, type DemoAccount, type Player } from './demo.js'
+import { getActionGame, getDraws, players, type Player } from './demo.js'
+import { createDemoSession, gameSyncSources, reduceDemoSession } from './demo-sync.js'
+import {
+  AccountSummary,
+  SyncPromptCard,
+  SyncSources,
+  SyncTaskTimer,
+  type StartSync,
+} from './Sync.js'
 import css from './panel.css'
 
-type AccountId = DemoAccount['id']
-const actionLabels = { import: 'import', export: 'export', accounts: 'account.manage' } as const
+const actionLabels = {
+  sync: 'sync.title',
+  import: 'import',
+  export: 'export',
+  accounts: 'account.manage',
+} as const satisfies Record<string, Label>
 type Action = keyof typeof actionLabels
-const actions: readonly Action[] = ['import', 'export', 'accounts']
+const baseActions: readonly Action[] = ['import', 'export', 'accounts']
+const onlineGames = games.filter((game) => gameSyncSources[game].length > 0)
 
 const noSubscription = () => () => {}
 const noSnapshot = () => undefined
@@ -41,26 +60,19 @@ function usePreference<T>(source: ConfigRef<T> | undefined, fallback: T): T {
 export function Panel({ t, config }: { t: Translate; config: PanelConfig | undefined }) {
   const configPage = usePreference<Page>(config?.defaultPage, defaultPage)
   const historyLimit = usePreference(config?.historyLimit, defaultHistoryLimit)
-  const [selectedPage, setSelectedPage] = useState<Page>()
-  const [player, setPlayer] = useState<Player>('a')
+  const [session, dispatch] = useReducer(reduceDemoSession, undefined, createDemoSession)
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
-  const [selectedAccount, setSelectedAccount] = useState<AccountId>()
-  const [accounts, setAccounts] = useState(demoAccounts)
-  const [imported, setImported] = useState<ReadonlySet<AccountId>>(() => new Set())
   const [action, setAction] = useState<Action | null>(null)
-  const [notice, setNotice] = useState<{ key: Label; count?: string } | null>(null)
-  const actionId = useId()
-  const actionHeading = useRef<HTMLHeadingElement>(null)
-  const actionButtons = useRef<Partial<Record<Action, HTMLButtonElement | null>>>({})
+  const opener = useRef<HTMLButtonElement | null>(null)
+  const accountHeading = useRef<HTMLHeadingElement>(null)
 
-  useEffect(() => {
-    if (action) actionHeading.current?.focus()
-  }, [action])
-
-  const page = selectedPage ?? configPage
-  const playerAccounts = accounts.filter((account) => account.player === player)
+  const { archive, view, prompt, tasks, accountSync, openedBySync, notice } = session
+  const page = view.page ?? configPage
+  const playerAccounts = archive.accounts.filter(
+    ({ player }) => !view.player || player === view.player,
+  )
   const gameAccounts = playerAccounts.filter((account) => account.game === page)
-  const currentAccount = gameAccounts.find(({ id }) => id === selectedAccount)
+  const currentAccount = gameAccounts.find(({ id }) => id === view.account)
   const scopedGames = games.filter((game) => selectedGames.includes(game))
   const visible =
     page === 'overview'
@@ -68,26 +80,58 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
       : currentAccount
         ? [currentAccount]
         : gameAccounts
-  const draws = getDraws(visible, imported)
+  const draws = getDraws(visible, archive.history)
   const filtered = page === 'overview' && scopedGames.length !== games.length
-  const transferGame =
-    page === 'overview' ? (scopedGames.length === 1 ? (scopedGames[0] ?? '') : '') : page
+  const transferGame = getActionGame(page, scopedGames)
+  const overviewSync =
+    page === 'overview' &&
+    (transferGame ? onlineGames.includes(transferGame) : onlineGames.length > 0)
+  const actions: readonly Action[] = overviewSync ? ['sync', ...baseActions] : baseActions
+  const sources = page === 'overview' ? [] : gameSyncSources[page]
+  const offerGameSync = page !== 'overview' && !currentAccount && sources.length > 0
+
+  useEffect(() => {
+    if (openedBySync !== undefined) accountHeading.current?.focus()
+  }, [openedBySync])
 
   function goTo(next: Page) {
-    setSelectedPage(next)
-    setSelectedAccount(undefined)
     setAction(null)
-    setNotice(null)
+    dispatch({ type: 'navigate', view: { page: next, account: undefined } })
+  }
+
+  function changePlayer(player: Player | undefined) {
+    setAction(null)
+    dispatch({ type: 'navigate', view: { player, account: undefined } })
   }
 
   function closeAction() {
-    if (action) actionButtons.current[action]?.focus()
     setAction(null)
+    opener.current?.focus()
+  }
+
+  function openAction(item: Action, button: HTMLButtonElement) {
+    if (item === action) {
+      closeAction()
+      return
+    }
+    opener.current = button
+    dispatch({ type: 'dismiss' })
+    dispatch({ type: 'clear-notice' })
+    setAction(item)
+  }
+
+  const startSync: StartSync = (source, button, changeRole = false) => {
+    if (action !== 'sync') opener.current = button
+    setAction(null)
+    dispatch({ type: 'start', source, targetUid: currentAccount?.uid, changeRole })
   }
 
   return (
     <section className="gacha-hub" aria-label={t('panelTitle')}>
       <style>{css}</style>
+      {tasks.map((task) => (
+        <SyncTaskTimer key={`${task.request.id}:${task.step}`} task={task} dispatch={dispatch} />
+      ))}
       <div className="gh-layout">
         <nav className="gh-nav" aria-label={t('nav')}>
           {pages.map((option) => (
@@ -127,16 +171,9 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
                   <button
                     type="button"
                     key={item}
-                    className={item === 'import' ? 'gh-primary' : undefined}
+                    className={item === 'import' && sources.length === 0 ? 'gh-primary' : undefined}
                     aria-expanded={action === item}
-                    aria-controls={action === item ? actionId : undefined}
-                    ref={(button) => {
-                      actionButtons.current[item] = button
-                    }}
-                    onClick={() => {
-                      setNotice(null)
-                      setAction(action === item ? null : item)
-                    }}
+                    onClick={(event) => openAction(item, event.currentTarget)}
                   >
                     {t(actionLabels[item])}
                   </button>
@@ -145,74 +182,18 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
             </div>
           </header>
 
-          {action && (
-            <section
-              className="gh-card gh-action"
-              id={actionId}
-              aria-labelledby={`${actionId}-title`}
-            >
-              <div className="gh-action-heading">
-                <h2 id={`${actionId}-title`} ref={actionHeading} tabIndex={-1}>
-                  {t(action === 'accounts' ? 'account.manage' : `${action}.preview`)}
-                </h2>
-                <button type="button" onClick={closeAction}>
-                  {t('cancel')}
-                </button>
-              </div>
-              {action === 'accounts' ? (
-                <AccountManager
-                  t={t}
-                  accounts={playerAccounts}
-                  onSave={(account) => {
-                    setAccounts((before) =>
-                      before.map((candidate) =>
-                        candidate.id === account.id ? account : candidate,
-                      ),
-                    )
-                    setNotice({ key: 'account.saved' })
-                  }}
-                />
-              ) : (
-                <TransferPreview
-                  key={`${action}:${page}`}
-                  t={t}
-                  action={action}
-                  chooseGame={page === 'overview'}
-                  initialGame={transferGame}
-                  initialAccount={currentAccount?.id}
-                  accounts={playerAccounts}
-                  imported={imported}
-                  onConfirm={(ids, count) => {
-                    if (action === 'import') setImported((before) => new Set([...before, ...ids]))
-                    setNotice({ key: `${action}.done`, count: formatCount(count) })
-                    closeAction()
-                  }}
-                />
-              )}
-            </section>
-          )}
-          <div className="gh-status" role="status">
-            {notice &&
-              t(notice.key, notice.count === undefined ? undefined : { count: notice.count })}
-          </div>
-
           <div className="gh-filters">
             <label className="gh-field">
               <span>{t('player')}</span>
               <select
-                value={player}
+                value={view.player ?? ''}
                 onChange={(event) => {
-                  setPlayer(event.currentTarget.value as Player)
-                  setSelectedAccount(undefined)
-                  setAction(null)
-                  setNotice(null)
+                  const value = event.currentTarget.value
+                  changePlayer(players.find((player) => player === value))
                 }}
               >
-                {players.map((option) => (
-                  <option key={option} value={option}>
-                    {t(`player.${option}`)}
-                  </option>
-                ))}
+                <option value="">{t('allPlayers')}</option>
+                <PlayerOptions t={t} />
               </select>
             </label>
             {page === 'overview' ? (
@@ -229,6 +210,7 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
                           checked ? [...before, game] : before.filter((entry) => entry !== game),
                         )
                         setAction(null)
+                        dispatch({ type: 'navigate', view: {} })
                       }}
                     />
                     {pageName(t, game)}
@@ -236,20 +218,21 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
                 ))}
               </fieldset>
             ) : (
-              <label className="gh-field">
+              <label className="gh-field gh-account-picker">
                 <span>{t('account')}</span>
                 <select
                   value={currentAccount?.id ?? ''}
                   onChange={(event) => {
                     const account = gameAccounts.find(({ id }) => id === event.currentTarget.value)
-                    setSelectedAccount(account?.id)
                     setAction(null)
+                    dispatch({ type: 'navigate', view: { account: account?.id } })
                   }}
                 >
                   <option value="">{t('allAccounts')}</option>
                   {gameAccounts.map((account) => (
                     <option key={account.id} value={account.id}>
                       {accountLabel(t, account)}
+                      {!view.player && ` · ${t(`player.${account.player}`)}`}
                     </option>
                   ))}
                 </select>
@@ -257,18 +240,103 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
             )}
           </div>
 
-          {draws.length === 0 ? (
-            <section className="gh-card gh-empty">
-              <h2>{t('empty.title')}</h2>
-              <p className="gh-muted">{t(filtered ? 'empty.filters' : 'empty.import')}</p>
-              {filtered ? (
-                <button type="button" onClick={() => setSelectedGames(games)}>
-                  {t('empty.reset')}
-                </button>
+          {action && (
+            <ActionCard
+              title={t(
+                action === 'import' || action === 'export'
+                  ? `${action}.preview`
+                  : actionLabels[action],
+              )}
+              closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
+              onClose={closeAction}
+            >
+              {action === 'sync' ? (
+                <OverviewSync t={t} initialGame={transferGame} onStart={startSync} />
+              ) : action === 'accounts' ? (
+                <AccountManager
+                  t={t}
+                  accounts={page === 'overview' ? playerAccounts : gameAccounts}
+                  onSave={(account) => dispatch({ type: 'save-account', account })}
+                />
               ) : (
-                <button type="button" onClick={() => setAction('import')}>
-                  {t('import.preview')}
-                </button>
+                <TransferPreview
+                  key={`${action}:${page}`}
+                  t={t}
+                  action={action}
+                  initialGame={transferGame}
+                  initialAccount={currentAccount?.id}
+                  player={view.player}
+                  archive={archive}
+                  onImport={(game, selection) => {
+                    dispatch({ type: 'import', game, selection })
+                    closeAction()
+                  }}
+                  onExport={(count) => {
+                    dispatch({ type: 'export', count })
+                    closeAction()
+                  }}
+                />
+              )}
+            </ActionCard>
+          )}
+          {prompt && (
+            <SyncPromptCard
+              t={t}
+              prompt={prompt}
+              dispatch={dispatch}
+              onClose={() => {
+                dispatch({ type: 'dismiss' })
+                opener.current?.focus()
+              }}
+            />
+          )}
+          <div className="gh-status" role="status">
+            {notice &&
+              t(notice.key, 'count' in notice ? { count: formatCount(notice.count) } : undefined)}
+          </div>
+
+          {currentAccount && (
+            <AccountSummary
+              key={currentAccount.id}
+              t={t}
+              account={currentAccount}
+              sources={sources}
+              sync={accountSync.get(currentAccount.id)}
+              heading={accountHeading}
+              onStart={startSync}
+              onRetry={() => {
+                setAction(null)
+                dispatch({ type: 'retry-fetch', account: currentAccount.id })
+                accountHeading.current?.focus()
+              }}
+            />
+          )}
+          {offerGameSync && draws.length > 0 && (
+            <section className="gh-card gh-game-sync" data-game={page}>
+              <h2>{t('sync.title')}</h2>
+              <SyncSources t={t} sources={sources} onStart={startSync} />
+            </section>
+          )}
+          {draws.length === 0 ? (
+            <section className="gh-card gh-empty" data-game={page}>
+              <h2>{t(page === 'genshin' ? 'empty.wishes' : 'empty.title')}</h2>
+              {filtered ? (
+                <>
+                  <p className="gh-muted">{t('empty.filters')}</p>
+                  <button type="button" onClick={() => setSelectedGames(games)}>
+                    {t('empty.reset')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {offerGameSync && <SyncSources t={t} sources={sources} onStart={startSync} />}
+                  <button
+                    type="button"
+                    onClick={(event) => openAction('import', event.currentTarget)}
+                  >
+                    {t('import.sample')}
+                  </button>
+                </>
               )}
             </section>
           ) : page === 'overview' ? (
@@ -285,5 +353,25 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
         </div>
       </div>
     </section>
+  )
+}
+
+function OverviewSync({
+  t,
+  initialGame,
+  onStart,
+}: {
+  t: Translate
+  initialGame: Game | undefined
+  onStart: StartSync
+}) {
+  const [game, setGame] = useState(initialGame)
+  return (
+    <>
+      {initialGame === undefined && (
+        <GamePicker t={t} game={game} options={onlineGames} onChange={setGame} />
+      )}
+      {game && <SyncSources t={t} sources={gameSyncSources[game]} onStart={onStart} />}
+    </>
   )
 }

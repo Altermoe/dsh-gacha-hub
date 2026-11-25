@@ -173,7 +173,7 @@ export function GameDetails({
         <h2>{t('history')}</h2>
         <ol className="gh-history">
           {draws.slice(0, historyLimit).map(({ id, date, item, pool, rarity, account }) => (
-            <li key={id}>
+            <li key={`${account.id}:${id}`}>
               <div>
                 <strong>{t(`item.${item}`)}</strong>
                 <span className="gh-muted">
