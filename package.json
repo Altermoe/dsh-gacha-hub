@@ -13,6 +13,10 @@
       "default": "./lib/index.js"
     },
     "./client": "./lib/client.js",
+    "./mihoyo": {
+      "types": "./lib/host/mihoyo.d.ts",
+      "default": "./lib/host/mihoyo.js"
+    },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -46,7 +50,8 @@
     "prepack": "pnpm run clean && pnpm run build"
   },
   "dependencies": {
-    "@deepseek-ai/schemastery": "3.20.0-alpha.1"
+    "@deepseek-ai/schemastery": "3.20.0-alpha.1",
+    "alova": "3.5.5"
   },
   "devDependencies": {
     "@commitlint/cli": "21.2.4",
