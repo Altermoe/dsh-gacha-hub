@@ -1,0 +1,199 @@
+/**
+ * Gacha Hub design system.
+ *
+ * UnoCSS `preset-wind4` supplies the utilities; every color, radius and type
+ * step is mapped onto a DSH theme token so the panel follows the host palette
+ * and light/dark switching without a second stylesheet. Component styling lives
+ * in the `gh-*` shortcuts below; the scoped normalize sheet only resets browser
+ * defaults inside `.gh-scope`.
+ *
+ * Hover fills use the preset's `@hover` variant so touch devices never keep a
+ * sticky hover state, and `focus-visible:outline-*` rings only add the host
+ * ring geometry (color and width come from the DSH focus stylesheet).
+ */
+import { defineConfig, presetWind4 } from 'unocss'
+
+export default defineConfig({
+  presets: [presetWind4({ preflights: { reset: false } })],
+  theme: {
+    colors: {
+      // Surfaces and text from the host alias palette.
+      canvas: 'var(--dsw-alias-bg-base)',
+      surface: 'var(--dsw-alias-bg-layer-1)',
+      raised: 'var(--dsw-alias-bg-layer-2)',
+      field: 'var(--dsw-alias-bg-layer-3)',
+      ink: 'var(--dsw-alias-label-primary)',
+      soft: 'var(--dsw-alias-label-secondary)',
+      faint: 'var(--dsw-alias-label-tertiary)',
+      line: 'var(--dsw-alias-border-l2)',
+      'line-strong': 'var(--dsw-alias-border-l4)',
+      hover: 'var(--dsw-alias-interactive-bg-hover)',
+      active: 'var(--dsw-alias-interactive-bg-active)',
+      idle: 'var(--dsw-alias-state-idle-primary)',
+      // Brand and state palette.
+      accent: 'var(--dsw-alias-state-business-primary)',
+      primary: 'var(--dsw-alias-button-primary-fill)',
+      'primary-hover': 'var(--dsw-alias-button-primary-hover)',
+      'primary-ink': 'var(--dsw-alias-label-primary-foreground)',
+      success: 'var(--dsw-alias-state-success-primary)',
+      warn: 'var(--dsw-alias-state-warn-primary)',
+      danger: 'var(--dsw-alias-state-error-primary)',
+      mask: 'var(--dsw-alias-bg-mask-1)',
+      'tooltip-bg': 'var(--dsw-alias-tooltip-bg)',
+      'tooltip-ink': 'var(--dsw-alias-tooltip-label)',
+      // Per-game tint, bound by the `data-game` scope in base.css.
+      tint: 'var(--gh-tint, var(--dsw-alias-state-business-primary))',
+    },
+    radius: {
+      DEFAULT: 'var(--dsw-radius-md)',
+      xs: 'var(--dsw-radius-xs)',
+      sm: 'var(--dsw-radius-sm)',
+      md: 'var(--dsw-radius-md)',
+      lg: 'var(--dsw-radius-lg)',
+      xl: 'var(--dsw-radius-xl)',
+      panel: 'var(--dsw-radius-panel)',
+    },
+    text: {
+      '2xs': { fontSize: '11px', lineHeight: '15px' },
+      xs: { fontSize: '11px', lineHeight: '16px' },
+      sm: { fontSize: '12px', lineHeight: '18px' },
+      base: { fontSize: '13px', lineHeight: '20px' },
+      md: { fontSize: '14px', lineHeight: '22px' },
+      lg: { fontSize: '16px', lineHeight: '24px' },
+      xl: { fontSize: '20px', lineHeight: '26px' },
+    },
+    shadow: {
+      soft: 'var(--dsw-elevation-soft)',
+      panel: 'var(--dsw-elevation-panel)',
+      prominent: 'var(--dsw-elevation-prominent)',
+    },
+  },
+  shortcuts: {
+    /* ---------- layout ---------- */
+    'gh-panel':
+      'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-base text-ink @container',
+    'gh-header':
+      'relative z-10 flex min-h-12 shrink-0 items-center gap-2 border-b border-line bg-canvas px-2 py-1.5',
+    'gh-body':
+      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] @[600px]:grid-cols-[128px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)]',
+    'gh-nav':
+      'flex shrink-0 gap-1 overflow-x-auto border-b border-line p-1.5 scrollbar-none @[600px]:w-[128px] @[600px]:flex-col @[600px]:overflow-visible @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
+    'gh-nav-item':
+      'inline-flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full @[600px]:justify-start',
+    'gh-scroll': 'min-h-0 overflow-y-auto overscroll-contain',
+    'gh-layout': 'mx-auto w-full max-w-[880px] p-2.5 @[600px]:p-4',
+    'gh-page': 'grid min-w-0 content-start gap-2.5',
+
+    /* ---------- header identity ---------- */
+    'gh-player':
+      'inline-flex h-8 min-w-0 max-w-[11rem] select-none items-center gap-1.5 rounded-full px-2.5 text-base font-medium text-ink transition-colors @hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-context':
+      'h-6 min-w-0 max-w-[10rem] select-none items-center gap-1.5 overflow-hidden rounded-full bg-tint/10 px-2.5 text-xs font-medium text-ink',
+    'gh-tool':
+      'inline-flex h-7 w-7 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[520px]:w-auto @[520px]:px-2',
+    'gh-tool-label': 'hidden @[520px]:inline',
+    'gh-dot': 'size-1.5 shrink-0 rounded-full bg-tint',
+
+    /* ---------- buttons ---------- */
+    'gh-btn':
+      'inline-flex h-8 shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-transparent px-3 text-sm font-medium text-ink transition-colors disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-btn-primary':
+      'gh-btn bg-primary text-primary-ink @hover:bg-primary-hover active:bg-primary-hover',
+    'gh-btn-secondary': 'gh-btn border-line bg-surface @hover:bg-hover active:bg-active',
+    'gh-btn-ghost': 'gh-btn text-soft @hover:bg-hover @hover:text-ink active:bg-active',
+    'gh-btn-danger': 'gh-btn text-danger @hover:bg-danger/10 active:bg-danger/15',
+    'gh-icon-btn':
+      'inline-flex size-7 shrink-0 select-none items-center justify-center rounded-md text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-link':
+      'inline-flex shrink-0 items-center gap-1 rounded-sm text-sm font-medium text-accent underline underline-offset-2 @hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2',
+
+    /* ---------- fields ---------- */
+    'gh-field': 'grid min-w-0 gap-1.5',
+    'gh-label': 'text-sm font-medium text-soft',
+    'gh-input':
+      'h-8 w-full min-w-0 rounded-md border border-line bg-field px-2.5 text-base text-ink transition-colors placeholder:text-faint focus:border-accent focus-visible:outline-none disabled:opacity-50',
+    'gh-checkbox':
+      'grid size-4 shrink-0 place-items-center rounded-xs border-[0.5px] border-line-strong bg-field text-primary-ink transition-colors data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2',
+
+    /* ---------- cards and data ---------- */
+    'gh-card': 'rounded-lg border-[0.5px] border-line-strong bg-surface p-3',
+    'gh-card-title': 'text-base font-semibold text-ink',
+    'gh-muted': 'text-sm text-soft',
+    'gh-note': 'rounded-md bg-hover px-2.5 py-2 text-sm text-soft',
+    'gh-metrics': 'grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2',
+    'gh-metric':
+      'flex min-w-0 flex-col rounded-lg border-[0.5px] border-line-strong bg-surface px-2.5 py-2',
+    'gh-metric-label': 'min-h-[2.4em] text-xs leading-tight text-soft',
+    'gh-metric-value':
+      'mt-0.5 text-[clamp(20px,5.2cqi,26px)] font-semibold leading-none tracking-tight tabular-nums break-words',
+    'gh-metric-hint': 'mt-1 text-2xs font-normal text-faint',
+    'gh-bars': 'grid gap-2.5',
+    'gh-bar-head': 'flex items-baseline justify-between gap-2 text-sm',
+    'gh-track': 'mt-1 flex h-1.5 overflow-hidden rounded-full bg-tint/15',
+    'gh-track-fill': 'h-full rounded-full bg-tint',
+    'gh-months': 'mt-2.5 grid grid-cols-[repeat(3,minmax(0,1fr))] items-end gap-1.5',
+    'gh-month': 'grid justify-items-center gap-1 text-2xs text-soft',
+    'gh-column': 'flex h-12 w-8 max-w-[62%] flex-col-reverse overflow-hidden rounded bg-idle/20',
+    'gh-legend': 'mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-soft',
+    'gh-legend-item': 'inline-flex items-center gap-1.5',
+    'gh-resource-row': 'flex items-baseline justify-between gap-2.5 text-sm',
+    'gh-history': 'mt-2 grid divide-y divide-line',
+    'gh-history-row': 'grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 py-2.5',
+    'gh-history-main': 'grid min-w-0 content-start gap-0.5 break-words',
+    'gh-history-side': 'grid content-start justify-items-end gap-1',
+    'gh-rarity':
+      'inline-flex items-center rounded-full bg-hover px-1.5 py-0.5 text-2xs font-medium text-soft data-[rarity="4"]:bg-accent/15 data-[rarity="4"]:text-ink data-[rarity="5"]:bg-warn/20 data-[rarity="5"]:text-ink',
+    'gh-empty':
+      'grid justify-items-center gap-3 rounded-lg border-[0.5px] border-line-strong bg-surface px-4 py-8 text-center',
+    'gh-empty-icon': 'grid size-10 place-items-center rounded-full bg-tint/10 text-tint',
+    'gh-empty-title': 'text-md font-semibold',
+    'gh-footnote': 'pt-1 text-center text-2xs text-faint',
+
+    /* ---------- filters and status ---------- */
+    'gh-filter-row': 'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5',
+    'gh-filter-label': 'shrink-0 text-xs font-medium text-faint',
+    'gh-filters': 'flex min-w-0 flex-wrap gap-1.5',
+    'gh-chip':
+      'inline-flex h-6 shrink-0 select-none items-center gap-1.5 rounded-full border-[0.5px] border-line-strong px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-pressed:border-tint/40 aria-pressed:bg-tint/10 aria-pressed:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-status':
+      'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm data-[tone="info"]:bg-accent/10 data-[tone="success"]:bg-success/10 data-[tone="error"]:bg-danger/10',
+    'gh-status-dot': 'size-1.5 shrink-0 rounded-full bg-soft',
+
+    /* ---------- portaled menus, selects, dialogs, tooltips ---------- */
+    'gh-popover': 'z-[1100] rounded-lg bg-raised text-base text-ink shadow-prominent',
+    'gh-menu': 'gh-popover max-h-[min(24rem,calc(100dvh-6rem))] min-w-[9rem] overflow-y-auto p-1',
+    'gh-menu-item':
+      'relative flex h-8 cursor-pointer select-none items-center gap-2 rounded-md px-2 text-base text-ink outline-none data-[highlighted]:bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+    'gh-menu-label': 'px-2 pb-1 pt-1.5 text-2xs font-medium text-faint',
+    'gh-menu-indicator': 'ml-auto size-3.5 text-accent',
+    'gh-select-trigger':
+      'flex h-8 w-full min-w-0 select-none items-center justify-between gap-2 rounded-md border border-line bg-field px-2.5 text-left text-base text-ink transition-colors @hover:bg-hover focus:border-accent focus-visible:outline-none disabled:opacity-50 data-[placeholder]:text-faint',
+    'gh-select-content':
+      'gh-popover max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden p-1',
+    'gh-select-item':
+      'relative flex h-8 cursor-pointer select-none items-center rounded-md pl-7 pr-2 text-base text-ink outline-none data-[highlighted]:bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+    'gh-select-indicator': 'absolute left-2 grid size-3.5 place-items-center text-accent',
+    'gh-overlay': 'fixed inset-0 z-[1000] bg-mask',
+    'gh-dialog':
+      'fixed left-1/2 top-1/2 z-[1000] flex max-h-[calc(100dvh-32px)] w-[min(480px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-panel bg-raised shadow-prominent outline-none',
+    'gh-dialog-head': 'flex shrink-0 items-center justify-between gap-2 px-5 pb-3 pt-5',
+    'gh-dialog-title': 'text-lg font-medium text-ink',
+    'gh-dialog-body': 'min-h-0 overflow-y-auto overscroll-contain px-5 pb-5',
+    'gh-dialog-stack': 'grid gap-3',
+    'gh-tooltip':
+      'z-[1200] select-none rounded-sm bg-tooltip-bg px-2 py-1 text-base text-tooltip-ink',
+
+    /* ---------- dialogs content ---------- */
+    'gh-transfer-list': 'grid gap-2',
+    'gh-choice':
+      'flex min-w-0 items-start gap-2.5 rounded-md border-[0.5px] border-line-strong bg-surface p-2.5 text-sm transition-colors @hover:bg-hover data-[state=on]:border-accent/40 data-[state=on]:bg-accent/5',
+    'gh-choice-text': 'grid min-w-0 gap-0.5',
+    'gh-account-list': 'grid gap-3',
+    'gh-account-form': 'flex flex-wrap items-end gap-2 rounded-md border border-line p-2',
+    'gh-role-btn':
+      'flex min-w-0 flex-wrap items-baseline justify-between gap-x-2.5 gap-y-0.5 rounded-md border-[0.5px] border-line-strong bg-surface px-2.5 py-2 text-left text-sm tabular-nums transition-colors @hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-sync-account': 'grid gap-0.5',
+    'gh-link-form': 'grid gap-2',
+    'gh-toolbar': 'flex flex-wrap gap-1.5',
+  },
+})

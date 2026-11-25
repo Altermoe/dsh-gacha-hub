@@ -1,13 +1,30 @@
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import UnoCSS from 'unocss/vite'
 import { build, defineConfig } from 'vite'
 import manifest from './package.json' with { type: 'json' }
 
 const clientExport = manifest.exports['./client']
 const clientFile = basename(clientExport)
-// React and the host platform modules arrive through the DSH module loader.
-const external = ['react', 'react/jsx-runtime', '@deepseek-ai/dsh-client-ui-primitives']
+// React and its DOM runtime arrive through the DSH module loader (both are in
+// the shell's frozen platform table); every other dependency, Radix primitives
+// included, is bundled into the plugin's own Client artifact.
+const external = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client']
 const oxc = { jsx: { runtime: 'automatic', development: false } }
+const unoConfigFile = fileURLToPath(new URL('./uno.config.ts', import.meta.url))
+// A fresh preset instance per build keeps plugin state out of the linked-dev
+// rebuild that the dev server triggers on every source change.
+const unocss = () => UnoCSS({ configFile: unoConfigFile })
+// Radix ships ESM modules with a `"use client"` directive. The directive is
+// meaningless inside the single DSH factory and Rolldown would report it for
+// every bundled primitive; drop exactly those known-benign warnings.
+const quietDirectives = () => ({
+  name: 'dsh-quiet-module-directives',
+  onLog(_level, log) {
+    if (log.code === 'MODULE_LEVEL_DIRECTIVE' && log.id?.includes('node_modules')) return false
+  },
+})
 const clientBuild = {
   target: 'es2024',
   outDir: dirname(clientExport),
@@ -56,6 +73,7 @@ function linkedClient() {
             logLevel: 'warn',
             publicDir: false,
             oxc,
+            plugins: [unocss(), quietDirectives()],
             build: { ...clientBuild, outDir: staging, minify: false },
           })
           if (stopped) return
@@ -92,6 +110,7 @@ function linkedClient() {
         if (
           source.startsWith('src/client/') ||
           source === 'src/preferences.ts' ||
+          source === 'uno.config.ts' ||
           source.startsWith('locale/')
         ) {
           void schedule()
@@ -118,6 +137,6 @@ export default defineConfig({
   oxc,
   server: { host: '127.0.0.1', hmr: false },
   optimizeDeps: { noDiscovery: true },
-  plugins: [linkedClient()],
+  plugins: [unocss(), quietDirectives(), linkedClient()],
   build: clientBuild,
 })
