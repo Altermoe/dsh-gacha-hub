@@ -58,8 +58,9 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 ## 构建与发布
 
 TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和提交配置，`tsconfig.build.json`
-将 Host 入口编译到 `lib/`。esbuild 将 Client 入口打包为 DSH ModuleLoader 可装载的
-`lib/client.js`，React 由 DSH Web 提供。`package.json` 导出两个入口以及插件 patch、语言和图标资源。
+将 Host 入口编译到 `lib/`。Vite 将 Client 入口打包为 DSH ModuleLoader 可装载的
+`lib/client.js`，React 由 DSH Web 提供。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开
+页面上的插件替换。`package.json` 导出两个入口以及插件 patch、语言和图标资源。
 
 `lib/` 是生成物，不提交到 Git。打包前由 `prepack` 自动清理并重建；`files` 白名单控制发布内容。
 

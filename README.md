@@ -37,7 +37,7 @@ pnpm run check
 | 命令                           | 用途                                                 |
 | ------------------------------ | ---------------------------------------------------- |
 | `pnpm run build`               | 生成 `lib/index.js` 和 `lib/client.js`               |
-| `pnpm run dev`                 | 监听源码并重建 Host 与 Client 产物，供 DSH 热更新    |
+| `pnpm run dev`                 | 启动 Vite dev 并监听 Host 源码，供本地链接热更新     |
 | `pnpm run test`                | 使用 Node.js 内置测试运行器执行 `tests/**/*.test.ts` |
 | `pnpm run test:coverage`       | 执行测试并输出覆盖率                                 |
 | `pnpm run typecheck`           | 检查源码、测试和提交配置的类型                       |
@@ -64,6 +64,7 @@ pnpm run check
 ├── icon.svg               # 原创插件图标
 ├── package.json           # 包导出、DSH bundle 和开发脚本
 ├── tsconfig.build.json    # 发布构建配置
+├── vite.config.mjs        # Client 构建和本地链接热更新
 └── tsconfig.json          # 源码与测试的严格类型检查
 ```
 
@@ -97,9 +98,11 @@ dsh plugin --profile web add "link:$PWD"
 pnpm run dev
 ```
 
-该脚本用 `tsc --watch` 重建 `lib/index.js`，用 esbuild watch 重建 `lib/client.js`。
+该脚本启动 Vite dev，同时用 `tsc --watch` 重建 Host 入口。只开发 Client 时，可单独运行
+`pnpm exec vite dev`，在已经链接插件的 DSH Web 中查看面板。
 
-- **Client 改动**：Client HMR 轮询 `lib/client.js` 的 mtime、ctime 和 size，保存后已打开的页面自动替换该插件，不需要刷新。
+- **Client 改动**：Vite 监听组件、样式、共享偏好和语言文件。成功重建后，Vite 更新 `lib/client.js`，
+  DSH Client HMR 在已打开的页面替换这个插件。替换会重置面板内的 React 状态。
 - **Host 改动**：profile 的 `hmr` 行需要监听本仓库的 `lib/`。未配置时，保存后可在**插件**页把该行关闭再开启，或用 `plugin_manager` 的 `set_plugin` 触发一次重组。
 
 在 profile 的 `cordis.patch.yml`（`$DSH_PROFILE_DIR/cordis.patch.yml`）中加入下面片段，路径按本机
