@@ -7,7 +7,7 @@ import {
   type Page,
 } from '../preferences.js'
 import { pageName, type Translate } from './copy.js'
-import css from './panel.css'
+import css from './panel.css?inline'
 
 type Edit = { op: 'set'; path: string[]; value: string | number }
 

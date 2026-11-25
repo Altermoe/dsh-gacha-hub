@@ -29,7 +29,7 @@ import {
   PlayerIcon,
   SyncIcon,
 } from './icons.js'
-import css from './panel.css'
+import css from './panel.css?inline'
 
 const actionLabels = {
   sync: 'sync.short',

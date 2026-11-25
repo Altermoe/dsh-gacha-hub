@@ -1,5 +1,6 @@
 node_modules/
 lib/
+/.vite-client-*/
 coverage/
 *.tsbuildinfo
 .DS_Store

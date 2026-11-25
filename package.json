@@ -35,7 +35,7 @@
     "dsh": "^0.2.3-alpha.2"
   },
   "scripts": {
-    "build": "tsc --project tsconfig.build.json && node scripts/build-client.mjs",
+    "build": "tsc --project tsconfig.build.json && vite build",
     "clean": "node --eval \"fs.rmSync('lib', { recursive: true, force: true })\"",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
@@ -60,7 +60,6 @@
     "@deepseek-ai/cordis": "4.2.0-alpha.1",
     "@types/node": "24.19.2",
     "@types/react": "18.3.31",
-    "esbuild": "0.27.7",
     "gitmojis": "3.15.0",
     "husky": "9.1.7",
     "lint-staged": "17.6.0",
@@ -68,6 +67,7 @@
     "oxlint": "1.94.0",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
+    "vite": "8.3.8",
     "yaml": "2.9.1"
   },
   "packageManager": "pnpm@11.28.5",

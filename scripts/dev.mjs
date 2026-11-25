@@ -2,14 +2,18 @@ import { spawn } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { context } from 'esbuild'
-import { clientBuildOptions } from './client-build.mjs'
+import { createServer } from 'vite'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
-const client = await context(clientBuildOptions)
-await client.watch()
-console.log('[dev] watching src/client for the browser bundle')
+const client = await createServer({ root })
+try {
+  await client.listen()
+} catch (error) {
+  await client.close()
+  throw error
+}
+client.printUrls()
 
 const tsc = spawn(
   process.execPath,
@@ -25,25 +29,26 @@ const tsc = spawn(
 
 let stopping = false
 
-async function stop(signal) {
+async function stop(code) {
   if (stopping) return
   stopping = true
-  console.log(`\n[dev] stopping (${signal})`)
   tsc.kill('SIGTERM')
-  await client.dispose()
+  await client.close()
+  process.exitCode = code
 }
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.on(signal, () => {
-    void stop(signal).finally(() => process.exit(0))
-  })
+  process.once(signal, () => void stop(0))
 }
 
 tsc.on('exit', (code) => {
   if (stopping) return
   console.error(`[dev] tsc exited with code ${code ?? 'unknown'}`)
-  void client.dispose().then(() => process.exit(code ?? 1))
+  void stop(code ?? 1)
+})
+tsc.on('error', (error) => {
+  console.error('[dev] unable to start tsc', error)
+  void stop(1)
 })
 
-console.log('[dev] watching src for the Host entry')
-console.log('[dev] Client edits reload the open page; Host edits reload the plugin row')
+console.log('[dev] Vite updates the linked Client bundle; TypeScript watches the Host entry')
