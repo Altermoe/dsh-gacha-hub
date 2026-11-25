@@ -67,6 +67,7 @@ TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和
 
 - Node.js 内置测试运行器 + tsx：执行 TypeScript 单元测试。
 - TypeScript：严格类型检查和声明生成。
-- Prettier + lint-staged：仅格式化暂存文件。
-- Husky：`pre-commit` 检查暂存内容，`commit-msg` 校验提交格式。
+- Oxlint 检查 JavaScript、TypeScript 和 React 代码，Oxfmt 统一源码和文档格式。
+- Husky 的 `pre-commit` 通过 lint-staged 格式化暂存文件，对暂存源码运行 Oxlint，并检查项目类型。
+  `commit-msg` 校验提交格式。
 - GitHub Actions：在干净环境执行安装、完整检查和打包清单检查。

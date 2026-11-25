@@ -69,7 +69,6 @@ function usePreference<T>(source: ConfigRef<T> | undefined, fallback: T): T {
 interface StatusLine {
   tone: 'info' | 'success' | 'error'
   text: string
-  retry?: () => void
 }
 
 export function Panel({ t, config }: { t: Translate; config: PanelConfig | undefined }) {
@@ -144,12 +143,6 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
     status = {
       tone: 'error',
       text: t('sync.failed', { source: t(`sync.source.${syncStatus.source}`) }),
-      retry: () => {
-        if (!contextAccount) return
-        setAction(null)
-        dispatch({ type: 'retry-fetch', account: contextAccount.id })
-        statusStrip.current?.focus()
-      },
     }
   }
 
@@ -199,6 +192,13 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
   const startSync: StartSync = (source, changeRole = false) => {
     setAction(null)
     dispatch({ type: 'start', source, targetUid: contextAccount?.uid, changeRole })
+  }
+
+  function retrySync() {
+    if (!contextAccount) return
+    setAction(null)
+    dispatch({ type: 'retry-fetch', account: contextAccount.id })
+    statusStrip.current?.focus()
   }
 
   const actionTitle =
@@ -364,9 +364,9 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
                 {status && (
                   <>
                     <span>{status.text}</span>
-                    {status.retry && (
+                    {status.tone === 'error' && (
                       <>
-                        <button type="button" className="gh-text-button" onClick={status.retry}>
+                        <button type="button" className="gh-text-button" onClick={retrySync}>
                           {t('sync.retry')}
                         </button>
                         <button

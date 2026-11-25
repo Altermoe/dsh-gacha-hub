@@ -32,7 +32,7 @@ pnpm run check
 ```
 
 `pnpm install` 会通过 Husky 安装本地 Git hooks。`pnpm run check`
-依次执行格式检查、TypeScript 类型检查、单元测试和构建。
+依次运行 Oxfmt 格式检查、Oxlint 静态检查、TypeScript 类型检查、单元测试和构建。
 
 | 命令                           | 用途                                                 |
 | ------------------------------ | ---------------------------------------------------- |
@@ -41,7 +41,8 @@ pnpm run check
 | `pnpm run test`                | 使用 Node.js 内置测试运行器执行 `tests/**/*.test.ts` |
 | `pnpm run test:coverage`       | 执行测试并输出覆盖率                                 |
 | `pnpm run typecheck`           | 检查源码、测试和提交配置的类型                       |
-| `pnpm run format`              | 格式化工作区文件                                     |
+| `pnpm run lint`                | 使用 Oxlint 检查源码                                 |
+| `pnpm run format`              | 使用 Oxfmt 格式化工作区文件                          |
 | `pnpm run format:check`        | 检查格式，不修改文件                                 |
 | `pnpm run check`               | 提交前完整验证                                       |
 | `pnpm commit <type> <subject>` | 用传统类型生成 Gitmoji 提交                          |
