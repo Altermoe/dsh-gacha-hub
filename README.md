@@ -128,6 +128,12 @@ checkout 调整：
 | `defaultPage`  | `overview` | `overview`、`genshin` 或 `star-rail`。面板在手动选择页面之前使用这个设置。 |
 | `historyLimit` | `6`        | `1` 到 `50` 的整数。控制游戏详情中显示的最近抽取记录条数。                 |
 
+## 米游社请求服务
+
+Host 通过 `dsh-gacha-hub/mihoyo` 的 `createMihoyoService` 使用 Alova 请求原神国服祈愿数据。
+服务提供扫码申请和状态查询、绑定角色、角色祈愿授权和单页历史读取。米游社 App 接口的请求头由
+Host 调用方提供，祈愿历史只使用本次读取对应角色的凭据。当前侧栏仍使用示例数据。
+
 ## 提交规范
 
 采用 [Gitmoji](https://gitmoji.dev/specification) 表达提交意图，并支持传统 Conventional
