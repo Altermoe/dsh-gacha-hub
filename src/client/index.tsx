@@ -1,5 +1,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { ComponentType } from 'react'
+import { connectHub, type ClientRpc } from './bridge.js'
 import { dictionaries, type Translate } from './copy.js'
 import { Panel, type PanelConfig } from './Panel.js'
 import { Preferences, type PreferencesProps } from './Preferences.js'
@@ -17,6 +18,7 @@ interface SlotProps {
 
 // The subset of the DSH 0.2.3-alpha.2 client registries used by this standalone bundle.
 interface ClientContext extends Pick<Context, 'effect'> {
+  connection: { rpc: ClientRpc }
   locale: {
     register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void
     bind(namespace: string): Translate
@@ -44,10 +46,11 @@ interface ClientContext extends Pick<Context, 'effect'> {
   }
 }
 
-export const inject = ['locale', 'sidebarRightTabs', 'slots']
+export const inject = ['connection', 'locale', 'sidebarRightTabs', 'slots']
 
 export function apply(ctx: ClientContext, config?: PanelConfig): void {
   const t = ctx.locale.bind(id)
+  const call = connectHub(ctx.connection.rpc)
   const title = () => t('panelTitle')
   ctx.effect(() => mountStyles(), 'gacha-hub: styles')
   ctx.effect(() => ctx.locale.register(id, dictionaries), 'gacha-hub: dictionaries')
@@ -66,7 +69,7 @@ export function apply(ctx: ClientContext, config?: PanelConfig): void {
     () =>
       ctx.slots.inject(bodySlot, () =>
         ctx.slots.register({ name: bodySlot, key: id, locale: id }, ({ t }) => (
-          <Panel t={t} config={config} />
+          <Panel t={t} config={config} call={call} />
         )),
       ),
     'gacha-hub: right sidebar body',

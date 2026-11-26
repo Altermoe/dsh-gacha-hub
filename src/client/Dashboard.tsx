@@ -1,7 +1,34 @@
+import { poolGroup } from '../archive.js'
 import type { Game } from '../preferences.js'
-import { accountLabel, formatCount, pageName, type Translate } from './copy.js'
-import { months, summarizeOverview, type DemoDraw } from './demo.js'
+import { accountLabel, formatCount, pageName, type Label, type Translate } from './copy.js'
 import { Card } from './ui/Card.js'
+import { summarizeOverview, type Draw } from './view.js'
+
+const poolLabels: Record<Game, Record<string, Label>> = {
+  genshin: {
+    '100': 'pool.beginner',
+    '200': 'pool.standard',
+    '301': 'pool.character',
+    '302': 'pool.weapon',
+    '500': 'pool.chronicled',
+  },
+  'star-rail': {
+    '1': 'pool.standard',
+    '2': 'pool.beginner',
+    '11': 'pool.character',
+    '12': 'pool.lightCone',
+    '21': 'pool.collabCharacter',
+    '22': 'pool.collabLightCone',
+  },
+}
+
+function poolName(t: Translate, game: Game, pool: string): string {
+  const label = poolLabels[game][poolGroup(game, pool)]
+  return label ? t(label) : t('pool.unknown', { pool })
+}
+
+const monthFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short' })
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
 
 interface Metric {
   label: string
@@ -48,19 +75,15 @@ export function Overview({
   t,
   draws,
   selectedGames,
+  accountCount,
 }: {
   t: Translate
-  draws: readonly DemoDraw[]
+  draws: readonly Draw[]
   selectedGames: readonly Game[]
+  accountCount: number
 }) {
-  const summaries = summarizeOverview(draws, selectedGames)
-  const gameCount = summaries.filter(({ count }) => count > 0).length
-  const priced = summaries.filter(({ value }) => value !== undefined)
-  const price = priced.reduce((sum, { value }) => sum + (value ?? 0), 0)
-  const timeline = months.map((month, index) => {
-    const counts = summaries.map(({ game, trend }) => ({ game, count: trend[index] ?? 0 }))
-    return { month, counts, total: counts.reduce((sum, { count }) => sum + count, 0) }
-  })
+  const { totals, timeline } = summarizeOverview(draws, selectedGames)
+  const gameCount = totals.filter(({ count }) => count > 0).length
   const monthMax = Math.max(1, ...timeline.map(({ total }) => total))
 
   return (
@@ -69,25 +92,19 @@ export function Overview({
         items={[
           { label: t('draws'), value: draws.length },
           { label: t('gameCount'), value: gameCount },
-          {
-            label: t('value'),
-            value: priced.length ? t('value.amount', { amount: formatCount(price) }) : '—',
-            hint: priced.length
-              ? t('value.coverage', { priced: priced.length, total: gameCount })
-              : t('value.none'),
-          },
+          { label: t('accountCount'), value: accountCount },
         ]}
       />
       <div className="grid gap-2 @[720px]:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title={t('comparison')}>
           <Bars
-            rows={summaries.map(({ game, count }) => ({ game, count, label: pageName(t, game) }))}
+            rows={totals.map(({ game, count }) => ({ game, count, label: pageName(t, game) }))}
           />
         </Card>
         <Card title={t('trend')}>
           <ul className="gh-months">
-            {timeline.map(({ month, counts, total }) => (
-              <li key={month} className="gh-month">
+            {timeline.map(({ date, counts, total }) => (
+              <li key={date.getTime()} className="gh-month">
                 <strong className="text-sm font-semibold text-ink tabular-nums">
                   {formatCount(total)}
                 </strong>
@@ -101,8 +118,8 @@ export function Overview({
                     />
                   ))}
                 </div>
-                <span>{t(`month.${month}`)}</span>
-                {summaries.length > 1 && (
+                <span>{monthFormat.format(date)}</span>
+                {totals.length > 1 && (
                   <span className="sr-only">
                     {counts
                       .map(({ game, count }) => `${pageName(t, game)} ${t('drawCount', { count })}`)
@@ -112,9 +129,9 @@ export function Overview({
               </li>
             ))}
           </ul>
-          {summaries.length > 1 && (
+          {totals.length > 1 && (
             <ul className="gh-legend">
-              {summaries.map(({ game }) => (
+              {totals.map(({ game }) => (
                 <li key={game} data-game={game} className="gh-legend-item">
                   <span className="gh-dot" aria-hidden="true" />
                   {pageName(t, game)}
@@ -127,14 +144,14 @@ export function Overview({
       <Card title={t('resources')}>
         <p className="gh-muted">{t('resources.caption')}</p>
         <dl className="grid gap-2">
-          {summaries.map(({ game, resources }) => (
+          {totals.map(({ game, count }) => (
             <div key={game} data-game={game} className="gh-resource-row">
               <dt className="inline-flex items-center gap-1.5">
                 <span className="gh-dot" aria-hidden="true" />
                 {pageName(t, game)}
               </dt>
               <dd>
-                <strong className="font-semibold tabular-nums">{formatCount(resources)}</strong>{' '}
+                <strong className="font-semibold tabular-nums">{formatCount(count * 160)}</strong>{' '}
                 {t(`currency.${game}`)}
               </dd>
             </div>
@@ -155,26 +172,36 @@ export function GameDetails({
   t: Translate
   game: Game
   accountCount: number
-  draws: readonly DemoDraw[]
+  draws: readonly Draw[]
   historyLimit: number
 }) {
   const shown = draws.slice(0, historyLimit)
   const showAccount = new Set(shown.map(({ account }) => account.id)).size > 1
+  const pools = new Map<string, number>()
+  for (const { pool } of draws) {
+    const group = poolGroup(game, pool)
+    pools.set(group, (pools.get(group) ?? 0) + 1)
+  }
+  const hasUnknownRank = draws.some(({ rank }) => rank === undefined)
   return (
     <>
       <Metrics
         items={[
           { label: t('draws'), value: draws.length },
-          { label: t('topRarity'), value: draws.filter((draw) => draw.rarity === 5).length },
+          {
+            label: t('topRarity'),
+            value: draws.filter(({ rank }) => rank === '5').length,
+            ...(hasUnknownRank ? { hint: t('history.missingRank') } : {}),
+          },
           { label: t('accountCount'), value: accountCount },
         ]}
       />
       <Card title={t('pools')} data-game={game}>
         <Bars
-          rows={(['featured', 'standard'] as const).map((pool) => ({
+          rows={Array.from(pools, ([pool, count]) => ({
             game,
-            label: t(`pool.${pool}`),
-            count: draws.filter((draw) => draw.pool === pool).length,
+            label: poolName(t, game, pool),
+            count,
           }))}
         />
       </Card>
@@ -188,21 +215,25 @@ export function GameDetails({
           </p>
         )}
         <ol className="gh-history">
-          {shown.map(({ id, date, item, pool, rarity, account }) => (
+          {shown.map(({ id, time, name, itemId, pool, rank, account }) => (
             <li key={`${account.id}:${id}`} className="gh-history-row">
               <div className="gh-history-main">
-                <strong className="text-sm font-semibold">{t(`item.${item}`)}</strong>
+                <strong className="text-sm font-semibold">
+                  {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
+                </strong>
                 <span className="text-xs text-soft">
-                  {t(`pool.${pool}`)}
+                  {poolName(t, game, pool)}
                   {showAccount && ` · ${accountLabel(t, account)}`}
                 </span>
               </div>
               <div className="gh-history-side">
-                <span className="gh-rarity" data-rarity={rarity}>
-                  {t('rarity', { rarity })}
-                </span>
-                <time className="text-xs text-soft tabular-nums" dateTime={date}>
-                  {date}
+                {rank && (
+                  <span className="gh-rarity" data-rarity={rank}>
+                    {t('rarity', { rarity: rank })}
+                  </span>
+                )}
+                <time className="text-xs text-soft tabular-nums" dateTime={time}>
+                  {timeFormat.format(new Date(time))}
                 </time>
               </div>
             </li>

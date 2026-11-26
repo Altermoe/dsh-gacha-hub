@@ -5,7 +5,7 @@ export interface TextFieldProps {
   label: string
   value: string
   onChange: (value: string) => void
-  type?: 'text' | 'number' | 'url'
+  type?: 'text' | 'number' | 'password'
   placeholder?: string
   maxLength?: number
   min?: number
@@ -15,7 +15,6 @@ export interface TextFieldProps {
   disabled?: boolean
   autoComplete?: string
   spellCheck?: boolean
-  onBlur?: () => void
   error?: string | undefined
   className?: string
 }
@@ -35,7 +34,6 @@ export function TextField({
   disabled = false,
   autoComplete,
   spellCheck,
-  onBlur,
   error,
   className,
 }: TextFieldProps) {
@@ -58,7 +56,6 @@ export function TextField({
         autoComplete={autoComplete}
         spellCheck={spellCheck}
         onChange={(event) => onChange(event.currentTarget.value)}
-        onBlur={onBlur}
         aria-invalid={error === undefined ? undefined : true}
       />
       {error !== undefined && <span className="text-xs text-danger">{error}</span>}

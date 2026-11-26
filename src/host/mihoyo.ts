@@ -1,5 +1,6 @@
 import { createAlova, type AlovaRequestAdapter } from 'alova'
 import adapterFetch, { type FetchRequestInit } from 'alova/fetch'
+import { historyUrl, type HistoryAccess } from './history-source.js'
 
 const passport = 'https://passport-api.mihoyo.com/account/ma-cn-passport/app'
 const roleList = 'https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken'
@@ -235,6 +236,15 @@ export function createMihoyoService({
   }
 
   return {
+    async getHistoryPage(
+      access: HistoryAccess,
+      pool: string,
+      endId: string,
+      page: number,
+      signal: AbortSignal,
+    ): Promise<Record<string, unknown>> {
+      return alova.Get(historyUrl(access, pool, endId, page), { signal, transform: object })
+    },
     createQrLogin(signal?: AbortSignal) {
       return postApp(
         `${passport}/createQRLogin`,

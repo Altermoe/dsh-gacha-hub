@@ -1,4 +1,9 @@
+import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
+import { channel } from './bridge.js'
+import { archiveDomain, createArchiveStore, type AccountTable } from './host/archive-store.js'
+import { createHistoryReader } from './host/history.js'
+import { createHubHandler, type Handler } from './host/hub.js'
 import { defaultHistoryLimit, defaultPage, historyLimitRange, pages } from './preferences.js'
 
 export const name = 'gacha-hub'
@@ -14,4 +19,38 @@ export const Config = Schema.object({
     .volatile(),
 })
 
-export function apply(): void {}
+// DSH 0.2.3-alpha.2 services. The standalone bundle consumes these via Cordis injection.
+interface HostServices {
+  storageDomain: {
+    open(spec: typeof archiveDomain): Promise<{
+      table(name: 'accounts'): AccountTable
+      close(): Promise<void>
+    }>
+  }
+  connection: {
+    rpc: { handle(channel: string, handler: Handler): () => Promise<void> }
+  }
+}
+
+export function apply(ctx: Context): void {
+  ctx.inject(['connection', 'webServer', 'storageDomain'], (scope) => {
+    const { connection, storageDomain } = scope as Context & HostServices
+    const lifetime = new AbortController()
+    const domain = storageDomain.open(archiveDomain)
+    const archive = domain.then((opened) => createArchiveStore(opened.table('accounts')))
+    // The first RPC can arrive after the storage open has already settled.
+    void archive.catch(() => undefined)
+    scope.effect(
+      () => async () => {
+        lifetime.abort()
+        const opened = await domain.catch(() => undefined)
+        await opened?.close()
+      },
+      'gacha-hub: archive',
+    )
+    connection.rpc.handle(
+      channel,
+      createHubHandler(archive, createHistoryReader(), lifetime.signal),
+    )
+  })
+}

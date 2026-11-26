@@ -1,0 +1,36 @@
+import { useEffect, useRef } from 'react'
+import { channel, errorCodes, GachaError, type HubCall, type HubEndpoints } from '../bridge.js'
+
+export interface ClientRpc {
+  call(
+    channel: string,
+    endpoint: string,
+    payload: unknown,
+    signal?: AbortSignal,
+  ): Promise<{ ok: true; value: unknown } | { ok: false; error: { code: string } }>
+}
+
+export function connectHub(rpc: ClientRpc): HubCall {
+  return async <K extends keyof HubEndpoints>(
+    endpoint: K,
+    payload: HubEndpoints[K]['input'],
+    signal?: AbortSignal,
+  ) => {
+    const result = await rpc.call(channel, endpoint, payload, signal).catch(() => {
+      throw new GachaError('unavailable')
+    })
+    signal?.throwIfAborted()
+    if (result.ok) return result.value as HubEndpoints[K]['output']
+    throw new GachaError(errorCodes.find((code) => code === result.error.code) ?? 'unavailable')
+  }
+}
+
+export function useRequest() {
+  const controller = useRef<AbortController>()
+  useEffect(() => () => controller.current?.abort(), [])
+  return () => {
+    controller.current?.abort()
+    controller.current = new AbortController()
+    return controller.current.signal
+  }
+}

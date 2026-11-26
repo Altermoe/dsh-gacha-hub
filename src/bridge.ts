@@ -1,0 +1,70 @@
+import type { Account, AccountEdit, AccountId } from './archive.js'
+import type { Game } from './preferences.js'
+
+export const channel = '/gacha-hub'
+export const linkLimit = 8192
+
+export const errorCodes = [
+  'unavailable',
+  'invalid-request',
+  'invalid-link',
+  'wrong-game',
+  'expired-link',
+  'no-account',
+  'rate-limit',
+  'sync-failed',
+  'invalid-file',
+  'no-game-in-file',
+  'storage',
+] as const
+
+export type ErrorCode = (typeof errorCodes)[number]
+
+export class GachaError extends Error {
+  constructor(readonly code: ErrorCode) {
+    super(code)
+  }
+}
+
+interface ImportSelection {
+  uid: string
+  player: string
+}
+
+export interface ImportRow {
+  uid: string
+  account?: Pick<Account, 'uid' | 'alias' | 'player'> | undefined
+  added: number
+  duplicates: number
+  invalid: number
+  canImport: boolean
+}
+
+export interface MergeResult {
+  added: number
+  duplicates: number
+}
+
+export interface HubEndpoints {
+  archive: { input: null; output: readonly Account[] }
+  sync: {
+    input: { game: Game; link: string; player: string }
+    output: MergeResult & { account: Account }
+  }
+  'preview-import': {
+    input: { game: Game; contents: string }
+    output: { rows: ImportRow[]; otherGame: boolean }
+  }
+  import: {
+    input: { game: Game; contents: string; selection: ImportSelection[] }
+    output: MergeResult
+  }
+  export: { input: { game: Game; ids: AccountId[] }; output: string }
+  'save-account': { input: AccountEdit; output: Account }
+}
+
+export type HubCall = <K extends keyof HubEndpoints>(
+  endpoint: K,
+  payload: HubEndpoints[K]['input'],
+  signal?: AbortSignal,
+) => Promise<HubEndpoints[K]['output']>

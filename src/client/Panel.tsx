@@ -1,4 +1,6 @@
-import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { defaultPlayer, type Account, type AccountId } from '../archive.js'
+import type { HubCall } from '../bridge.js'
 import {
   defaultHistoryLimit,
   defaultPage,
@@ -7,49 +9,42 @@ import {
   type Game,
   type Page,
 } from '../preferences.js'
-import { AccountManager, TransferPreview } from './Actions.js'
+import { AccountManager, TransferPanel } from './Actions.js'
 import {
   accountLabel,
   accountName,
+  errorLabel,
   formatCount,
   navName,
   pageName,
+  playerName,
   type Label,
   type Translate,
 } from './copy.js'
 import { GameDetails, Overview } from './Dashboard.js'
-import { getActionGame, getDraws, players, type AccountId, type Player } from './demo.js'
-import { createDemoSession, gameSyncSources, reduceDemoSession } from './demo-sync.js'
-import { SyncPanel, SyncPromptCard, SyncTaskTimer, type StartSync } from './Sync.js'
 import {
   AccountsIcon,
+  ChevronDownIcon,
   ExportIcon,
   ImportIcon,
   OverviewIcon,
   PlayerIcon,
   SyncIcon,
-  ChevronDownIcon,
 } from './icons.js'
+import { SyncPanel } from './Sync.js'
 import { Button } from './ui/Button.js'
-import { cn } from './ui/class-names.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
+import { getActionGame, getDraws } from './view.js'
 
-const actionLabels = {
-  sync: 'sync.short',
-  import: 'import.short',
-  export: 'export.short',
-  accounts: 'account.short',
-} as const satisfies Record<string, Label>
-type Action = keyof typeof actionLabels
-const actionIcons = {
-  sync: SyncIcon,
-  import: ImportIcon,
-  export: ExportIcon,
-  accounts: AccountsIcon,
+const tools = {
+  sync: { label: 'sync.short', icon: SyncIcon },
+  import: { label: 'import.short', icon: ImportIcon },
+  export: { label: 'export.short', icon: ExportIcon },
+  accounts: { label: 'account.short', icon: AccountsIcon },
 } as const
-const onlineGames = games.filter((game) => gameSyncSources[game].length > 0)
+type Action = keyof typeof tools
 
 const noSubscription = () => () => {}
 const noSnapshot = () => undefined
@@ -71,33 +66,66 @@ function usePreference<T>(source: ConfigRef<T> | undefined, fallback: T): T {
   )
 }
 
-interface StatusLine {
-  tone: 'info' | 'success' | 'error'
-  text: string
+interface View {
+  page?: Page
+  player?: string | undefined
+  account?: AccountId | undefined
 }
 
-const toneDot = {
-  info: 'bg-accent',
-  success: 'bg-success',
-  error: 'bg-danger',
-} as const
-
-export function Panel({ t, config }: { t: Translate; config: PanelConfig | undefined }) {
+export function Panel({
+  t,
+  config,
+  call,
+}: {
+  t: Translate
+  config: PanelConfig | undefined
+  call: HubCall
+}) {
   const configPage = usePreference<Page>(config?.defaultPage, defaultPage)
   const historyLimit = usePreference(config?.historyLimit, defaultHistoryLimit)
-  const [session, dispatch] = useReducer(reduceDemoSession, undefined, createDemoSession)
+  const [archive, setArchive] = useState<readonly Account[]>()
+  const [archiveError, setArchiveError] = useState<unknown>()
+  const [view, setView] = useState<View>({})
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
   const [action, setAction] = useState<Action | null>(null)
+  const [notice, setNotice] = useState<{ label: Label; params: Record<string, string> }>()
   const opener = useRef<HTMLButtonElement | null>(null)
   const statusStrip = useRef<HTMLDivElement>(null)
+  const activeLoad = useRef<AbortController>()
 
-  const { archive, view, prompt, tasks, accountSync, openedBySync, notice } = session
+  const loadArchive = useCallback(() => {
+    activeLoad.current?.abort()
+    const controller = new AbortController()
+    activeLoad.current = controller
+    void call('archive', null, controller.signal).then(
+      (records) => {
+        if (controller.signal.aborted) return
+        setArchive(records)
+        setArchiveError(undefined)
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setArchiveError(error)
+      },
+    )
+  }, [call])
+
+  useEffect(() => {
+    loadArchive()
+    return () => activeLoad.current?.abort()
+  }, [loadArchive])
+
+  useEffect(() => {
+    if (notice) statusStrip.current?.focus()
+  }, [notice])
+
   const page = view.page ?? configPage
-  const playerAccounts = archive.accounts.filter(
-    ({ player }) => !view.player || player === view.player,
+  const players = [...new Set([defaultPlayer, ...(archive ?? []).map(({ player }) => player)])]
+  const playerAccounts = (archive ?? []).filter(
+    ({ player }) => view.player === undefined || player === view.player,
   )
   const gameAccounts = playerAccounts.filter((account) => account.game === page)
   const currentAccount = gameAccounts.find(({ id }) => id === view.account)
+  const contextAccount = currentAccount ?? (gameAccounts.length === 1 ? gameAccounts[0] : undefined)
   const scopedGames = games.filter((game) => selectedGames.includes(game))
   const visible =
     page === 'overview'
@@ -105,83 +133,23 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
       : currentAccount
         ? [currentAccount]
         : gameAccounts
-  const draws = getDraws(visible, archive.history)
+  const draws = getDraws(visible)
   const filtered = page === 'overview' && scopedGames.length !== games.length
   const transferGame = getActionGame(page, scopedGames)
-  const sources = page === 'overview' ? [] : gameSyncSources[page]
-  const syncGames =
-    page === 'overview'
-      ? onlineGames.filter((game) => scopedGames.includes(game))
-      : sources.length > 0
-        ? [page]
-        : []
-  const canSync = syncGames.length > 0
-  const syncInitialGame =
-    page === 'overview' ? (syncGames.length === 1 ? syncGames[0] : undefined) : page
-  const contextAccount =
-    page === 'overview'
-      ? undefined
-      : (currentAccount ?? (gameAccounts.length === 1 ? gameAccounts[0] : undefined))
-  const currentSync = contextAccount ? accountSync.get(contextAccount.id) : undefined
-  const syncStatus = currentSync?.status
-  const syncBusy = tasks.length > 0 || prompt !== undefined || syncStatus?.step === 'fetch'
-  const suggestedGame = page === 'overview' ? scopedGames[0] : undefined
-  const syncHint = canSync
-    ? syncBusy
-      ? t('sync.fetching')
-      : undefined
-    : page === 'overview'
-      ? t('sync.chooseGame')
-      : t('sync.unsupported')
+  const canSync = archive !== undefined && (page !== 'overview' || scopedGames.length > 0)
+  const heading = page === 'overview' ? t('overviewTitle') : pageName(t, page)
 
-  let status: StatusLine | undefined
-  if (notice) {
-    status = {
-      tone: 'success',
-      text: t(notice.key, 'count' in notice ? { count: formatCount(notice.count) } : undefined),
-    }
-  } else if (syncStatus?.step === 'fetch') {
-    status = { tone: 'info', text: t('sync.fetching') }
-  } else if (syncStatus?.step === 'done') {
-    status = {
-      tone: 'success',
-      text: t('sync.result', {
-        added: formatCount(syncStatus.added),
-        duplicates: formatCount(syncStatus.duplicates),
-      }),
-    }
-  } else if (syncStatus?.step === 'failed') {
-    status = {
-      tone: 'error',
-      text: t('sync.failed', { source: t(`sync.source.${syncStatus.source}`) }),
-    }
-  }
-
-  useEffect(() => {
-    if (openedBySync !== undefined) statusStrip.current?.focus()
-  }, [openedBySync])
-
-  function goTo(next: Page) {
+  function navigate(update: View) {
+    setView((before) => ({ ...before, ...update }))
+    setNotice(undefined)
     setAction(null)
-    dispatch({ type: 'navigate', view: { page: next, account: undefined } })
-  }
-
-  function changePlayer(player: Player | undefined) {
-    setAction(null)
-    dispatch({ type: 'navigate', view: { player, account: undefined } })
-  }
-
-  function selectAccount(account: AccountId | undefined) {
-    setAction(null)
-    dispatch({ type: 'navigate', view: { account } })
   }
 
   function toggleGame(game: Game) {
     setSelectedGames((before) =>
       before.includes(game) ? before.filter((entry) => entry !== game) : [...before, game],
     )
-    setAction(null)
-    dispatch({ type: 'navigate', view: {} })
+    setNotice(undefined)
   }
 
   function closeAction() {
@@ -190,26 +158,16 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
   }
 
   function openAction(item: Action, button: HTMLButtonElement) {
-    if (item === action) {
-      closeAction()
-      return
-    }
     opener.current = button
-    dispatch({ type: 'dismiss' })
-    dispatch({ type: 'clear-notice' })
+    setNotice(undefined)
     setAction(item)
   }
 
-  const startSync: StartSync = (source, changeRole = false) => {
-    setAction(null)
-    dispatch({ type: 'start', source, targetUid: contextAccount?.uid, changeRole })
-  }
-
-  function retrySync() {
-    if (!contextAccount) return
-    setAction(null)
-    dispatch({ type: 'retry-fetch', account: contextAccount.id })
-    statusStrip.current?.focus()
+  function rememberAccount(account: Account) {
+    setArchive((before = []) => {
+      const index = before.findIndex(({ id }) => id === account.id)
+      return index === -1 ? [...before, account] : before.with(index, account)
+    })
   }
 
   const actionTitle =
@@ -221,13 +179,8 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           ? t(`${action}.preview`)
           : ''
 
-  const heading = page === 'overview' ? t('overviewTitle') : pageName(t, page)
-
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
-      {tasks.map((task) => (
-        <SyncTaskTimer key={`${task.request.id}:${task.step}`} task={task} dispatch={dispatch} />
-      ))}
       <header className="gh-header" data-game={page}>
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <Menu
@@ -235,7 +188,7 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
               <button type="button" className="gh-player">
                 <PlayerIcon className="size-4 shrink-0 text-soft" />
                 <span className="min-w-0 truncate">
-                  {view.player ? t(`player.${view.player}`) : t('allPlayers')}
+                  {view.player === undefined ? t('allPlayers') : playerName(t, view.player)}
                 </span>
                 <ChevronDownIcon className="size-3 shrink-0 text-faint" />
               </button>
@@ -243,13 +196,15 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           >
             <MenuLabel>{t('player')}</MenuLabel>
             <MenuRadioGroup
-              value={view.player ?? ''}
-              onChange={(value) => changePlayer(players.find((player) => player === value))}
+              value={view.player === undefined ? '' : `:${view.player}`}
+              onChange={(value) =>
+                navigate({ player: value ? value.slice(1) : undefined, account: undefined })
+              }
             >
               <MenuRadioItem value="">{t('allPlayers')}</MenuRadioItem>
               {players.map((player) => (
-                <MenuRadioItem key={player} value={player}>
-                  {t(`player.${player}`)}
+                <MenuRadioItem key={player} value={`:${player}`}>
+                  {playerName(t, player)}
                 </MenuRadioItem>
               ))}
             </MenuRadioGroup>
@@ -257,43 +212,43 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           {contextAccount && (
             <span
               className="gh-context hidden @[420px]:inline-flex"
-              title={`${t('account.uid', { uid: contextAccount.uid })} · ${t(
-                `player.${contextAccount.player}`,
-              )}`}
+              title={`${t('account.uid', { uid: contextAccount.uid })} · ${playerName(t, contextAccount.player)}`}
             >
               <span className="gh-dot" aria-hidden="true" />
-              <span className="min-w-0 truncate">{accountName(t, contextAccount)}</span>
+              <span className="min-w-0 truncate">{accountName(contextAccount)}</span>
             </span>
           )}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <ToolButton
             item="sync"
-            label={t(actionLabels.sync)}
-            disabled={!canSync || syncBusy}
-            hint={syncHint}
+            t={t}
+            disabled={!canSync}
+            hint={archive && !canSync ? t('sync.chooseGame') : undefined}
             active={action === 'sync'}
-            onToggle={openAction}
+            onOpen={openAction}
           />
           <ToolButton
             item="import"
-            label={t(actionLabels.import)}
+            t={t}
+            disabled={!archive}
             active={action === 'import'}
-            onToggle={openAction}
+            onOpen={openAction}
           />
           <ToolButton
             item="export"
-            label={t(actionLabels.export)}
-            disabled={draws.length === 0}
-            hint={draws.length === 0 ? t('export.empty') : undefined}
+            t={t}
+            disabled={!draws.length}
+            hint={archive && !draws.length ? t('export.empty') : undefined}
             active={action === 'export'}
-            onToggle={openAction}
+            onOpen={openAction}
           />
           <ToolButton
             item="accounts"
-            label={t(actionLabels.accounts)}
+            t={t}
+            disabled={!archive}
             active={action === 'accounts'}
-            onToggle={openAction}
+            onOpen={openAction}
           />
         </div>
       </header>
@@ -306,7 +261,7 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
               data-game={option}
               title={pageName(t, option)}
               aria-current={page === option ? 'page' : undefined}
-              onClick={() => goTo(option)}
+              onClick={() => navigate({ page: option, account: undefined })}
               className="gh-nav-item"
             >
               <span className="grid size-3.5 shrink-0 place-items-center" aria-hidden="true">
@@ -324,137 +279,137 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
           <div className="gh-layout">
             <div className="gh-page">
               <h1 className="sr-only">{heading}</h1>
-              <div
-                ref={statusStrip}
-                className={cn('flex min-w-0 items-center gap-2', status === undefined && 'hidden')}
-                tabIndex={-1}
-                data-game={page}
-              >
-                <div role="status" data-tone={status?.tone} className="gh-status min-w-0">
-                  {status && (
-                    <>
-                      <span
-                        className={cn('gh-status-dot', toneDot[status.tone])}
-                        aria-hidden="true"
-                      />
-                      <span className="min-w-0 flex-1">{status.text}</span>
-                    </>
-                  )}
+              {notice && (
+                <div
+                  ref={statusStrip}
+                  tabIndex={-1}
+                  role="status"
+                  data-tone="success"
+                  className="gh-status"
+                >
+                  <span className="gh-status-dot bg-success" aria-hidden="true" />
+                  {t(notice.label, notice.params)}
                 </div>
-                {status?.tone === 'error' && (
-                  <>
-                    <button type="button" className="gh-link" onClick={retrySync}>
-                      {t('sync.retry')}
-                    </button>
-                    <button
-                      type="button"
-                      className="gh-link"
-                      onClick={(event) => openAction('sync', event.currentTarget)}
-                    >
-                      {t('sync.changeSource')}
-                    </button>
-                  </>
-                )}
-              </div>
-              {page === 'overview' ? (
-                <div className="gh-filter-row">
-                  <span className="gh-filter-label">{t('games')}</span>
-                  <div className="gh-filters" role="group" aria-label={t('games')}>
-                    {games.map((game) => (
-                      <button
-                        type="button"
-                        key={game}
-                        className="gh-chip"
-                        data-game={game}
-                        aria-pressed={selectedGames.includes(game)}
-                        onClick={() => toggleGame(game)}
-                      >
-                        <span className="gh-dot" aria-hidden="true" />
-                        {pageName(t, game)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : gameAccounts.length > 1 ? (
-                <div className="gh-filter-row">
-                  <span className="gh-filter-label">{t('account')}</span>
-                  <div className="gh-filters" role="group" aria-label={t('account')}>
-                    <button
-                      type="button"
-                      className="gh-chip"
-                      data-game={page}
-                      aria-pressed={!currentAccount}
-                      onClick={() => selectAccount(undefined)}
-                    >
-                      {t('allAccounts')}
-                    </button>
-                    {gameAccounts.map((account) => (
-                      <button
-                        type="button"
-                        key={account.id}
-                        className="gh-chip"
-                        data-game={page}
-                        aria-pressed={currentAccount?.id === account.id}
-                        onClick={() => selectAccount(account.id)}
-                      >
-                        <span className="gh-dot" aria-hidden="true" />
-                        <span className="min-w-0 max-w-[12rem] truncate">
-                          {view.player
-                            ? accountLabel(t, account)
-                            : `${accountName(t, account)} · ${t(`player.${account.player}`)}`}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-              {draws.length === 0 ? (
-                <section className="gh-empty" data-game={page}>
-                  <span className="gh-empty-icon" aria-hidden="true">
-                    {page === 'overview' ? (
-                      <OverviewIcon className="size-5" />
-                    ) : (
-                      <span className="size-2 rounded-full bg-tint" />
-                    )}
-                  </span>
-                  <h2 className="gh-empty-title">
-                    {t(page === 'genshin' ? 'empty.wishes' : 'empty.title')}
-                  </h2>
-                  {filtered ? (
-                    <>
-                      <p className="gh-muted max-w-[30em]">{t('empty.filters')}</p>
-                      <Button variant="primary" onClick={() => setSelectedGames(games)}>
-                        {t('empty.reset')}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      {page !== 'overview' && !canSync && (
-                        <p className="gh-muted max-w-[30em]">{t('sync.unsupported')}</p>
-                      )}
-                      <Button
-                        variant="primary"
-                        onClick={(event) => openAction('import', event.currentTarget)}
-                      >
-                        {t('import.sample')}
-                      </Button>
-                    </>
-                  )}
-                </section>
-              ) : page === 'overview' ? (
-                <Overview t={t} draws={draws} selectedGames={scopedGames} />
-              ) : (
-                <GameDetails
-                  t={t}
-                  game={page}
-                  accountCount={visible.length}
-                  draws={draws}
-                  historyLimit={historyLimit}
-                />
               )}
-              <p className="gh-footnote">
-                {t('sample')} · {t('range')}
-              </p>
+              {archiveError !== undefined && (
+                <div className="gh-status" role="alert" data-tone="error">
+                  <span className="flex-1">{errorLabel(t, archiveError)}</span>
+                  <button type="button" className="gh-link" onClick={loadArchive}>
+                    {t('retry')}
+                  </button>
+                </div>
+              )}
+              {archive === undefined ? (
+                archiveError === undefined && (
+                  <p className="gh-muted" role="status">
+                    {t('archive.loading')}
+                  </p>
+                )
+              ) : (
+                <>
+                  {page === 'overview' ? (
+                    <div className="gh-filter-row">
+                      <span className="gh-filter-label">{t('games')}</span>
+                      <div className="gh-filters" role="group" aria-label={t('games')}>
+                        {games.map((game) => (
+                          <button
+                            type="button"
+                            key={game}
+                            className="gh-chip"
+                            data-game={game}
+                            aria-pressed={selectedGames.includes(game)}
+                            onClick={() => toggleGame(game)}
+                          >
+                            <span className="gh-dot" aria-hidden="true" />
+                            {pageName(t, game)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : gameAccounts.length > 1 ? (
+                    <div className="gh-filter-row">
+                      <span className="gh-filter-label">{t('account')}</span>
+                      <div className="gh-filters" role="group" aria-label={t('account')}>
+                        <button
+                          type="button"
+                          className="gh-chip"
+                          data-game={page}
+                          aria-pressed={!currentAccount}
+                          onClick={() => navigate({ account: undefined })}
+                        >
+                          {t('allAccounts')}
+                        </button>
+                        {gameAccounts.map((account) => (
+                          <button
+                            type="button"
+                            key={account.id}
+                            className="gh-chip"
+                            data-game={page}
+                            aria-pressed={currentAccount?.id === account.id}
+                            onClick={() => navigate({ account: account.id })}
+                          >
+                            <span className="gh-dot" aria-hidden="true" />
+                            <span className="min-w-0 max-w-[12rem] truncate">
+                              {view.player !== undefined
+                                ? accountLabel(t, account)
+                                : `${accountName(account)} · ${playerName(t, account.player)}`}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    contextAccount && (
+                      <p className="gh-muted @[420px]:hidden">{accountLabel(t, contextAccount)}</p>
+                    )
+                  )}
+                  {draws.length === 0 ? (
+                    <section className="gh-empty" data-game={page}>
+                      <span className="gh-empty-icon" aria-hidden="true">
+                        {page === 'overview' ? (
+                          <OverviewIcon className="size-5" />
+                        ) : (
+                          <span className="size-2 rounded-full bg-tint" />
+                        )}
+                      </span>
+                      <h2 className="gh-empty-title">{t(`empty.${page}`)}</h2>
+                      <div className="gh-toolbar justify-center">
+                        {canSync && (
+                          <Button
+                            variant="primary"
+                            onClick={(event) => openAction('sync', event.currentTarget)}
+                          >
+                            {t('sync.action.link')}
+                          </Button>
+                        )}
+                        <Button onClick={(event) => openAction('import', event.currentTarget)}>
+                          {t('import.file')}
+                        </Button>
+                        {filtered && (
+                          <Button variant="ghost" onClick={() => setSelectedGames(games)}>
+                            {t('empty.reset')}
+                          </Button>
+                        )}
+                      </div>
+                    </section>
+                  ) : page === 'overview' ? (
+                    <Overview
+                      t={t}
+                      draws={draws}
+                      selectedGames={scopedGames}
+                      accountCount={visible.length}
+                    />
+                  ) : (
+                    <GameDetails
+                      t={t}
+                      game={page}
+                      accountCount={visible.length}
+                      draws={draws}
+                      historyLimit={historyLimit}
+                    />
+                  )}
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -468,53 +423,60 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
         >
           {action === 'sync' ? (
             <SyncPanel
-              key={page}
               t={t}
-              page={page}
-              games={syncGames}
+              call={call}
+              games={scopedGames}
               account={contextAccount}
-              sync={currentSync}
-              initialGame={syncInitialGame}
-              onStart={startSync}
+              player={view.player}
+              initialGame={transferGame}
+              onSynced={({ account, added, duplicates }) => {
+                rememberAccount(account)
+                setView({ page: account.game, player: account.player, account: account.id })
+                setNotice({
+                  label: 'sync.result',
+                  params: { added: formatCount(added), duplicates: formatCount(duplicates) },
+                })
+                closeAction()
+                loadArchive()
+              }}
             />
           ) : action === 'accounts' ? (
             <AccountManager
               t={t}
+              call={call}
               accounts={page === 'overview' ? playerAccounts : gameAccounts}
-              onSave={(account) => dispatch({ type: 'save-account', account })}
+              onSave={(account) => {
+                rememberAccount(account)
+                if (account.id === contextAccount?.id && view.player !== undefined) {
+                  setView((before) => ({ ...before, player: account.player }))
+                }
+                loadArchive()
+              }}
             />
           ) : (
-            <TransferPreview
-              key={`${action}:${page}`}
+            <TransferPanel
               t={t}
+              call={call}
               action={action}
               initialGame={transferGame}
-              suggestedGame={suggestedGame}
               initialAccount={currentAccount?.id}
               player={view.player}
-              archive={archive}
-              onImport={(game, selection) => {
-                dispatch({ type: 'import', game, selection })
+              accounts={playerAccounts}
+              onImported={({ added, duplicates }) => {
+                setNotice({
+                  label: 'import.done',
+                  params: { added: formatCount(added), duplicates: formatCount(duplicates) },
+                })
                 closeAction()
+                loadArchive()
               }}
-              onExport={(count) => {
-                dispatch({ type: 'export', count })
+              onExported={(count) => {
+                setNotice({ label: 'export.done', params: { count: formatCount(count) } })
                 closeAction()
               }}
             />
           )}
         </Dialog>
-      )}
-      {prompt && (
-        <SyncPromptCard
-          t={t}
-          prompt={prompt}
-          dispatch={dispatch}
-          onClose={() => {
-            dispatch({ type: 'dismiss' })
-            opener.current?.focus()
-          }}
-        />
       )}
     </section>
   )
@@ -522,45 +484,43 @@ export function Panel({ t, config }: { t: Translate; config: PanelConfig | undef
 
 function ToolButton({
   item,
-  label,
+  t,
   disabled = false,
   hint,
-  active = false,
-  onToggle,
+  active,
+  onOpen,
 }: {
   item: Action
-  label: string
+  t: Translate
   disabled?: boolean
   hint?: string | undefined
-  active?: boolean
-  onToggle: (item: Action, button: HTMLButtonElement) => void
+  active: boolean
+  onOpen: (item: Action, button: HTMLButtonElement) => void
 }) {
-  const Icon = actionIcons[item]
-  const description = hint ? `${label} — ${hint}` : label
+  const { icon: Icon, label } = tools[item]
+  const title = t(label)
+  const description = hint ? `${title} · ${hint}` : title
   const button = (
     <button
       type="button"
       className="gh-tool"
-      aria-label={disabled ? description : label}
+      aria-label={disabled ? description : title}
       aria-haspopup="dialog"
       data-state={active ? 'open' : undefined}
       disabled={disabled}
-      onClick={(event) => onToggle(item, event.currentTarget)}
+      onClick={(event) => onOpen(item, event.currentTarget)}
     >
       <Icon className="size-4" />
       <span className="gh-tool-label" aria-hidden="true">
-        {label}
+        {title}
       </span>
     </button>
   )
-  if (disabled) {
-    // A disabled button receives no pointer events, so the host hint rides on
-    // the wrapper instead of a Radix tooltip.
-    return (
-      <span className="inline-flex" title={description}>
-        {button}
-      </span>
-    )
-  }
-  return <Tooltip label={label}>{button}</Tooltip>
+  return disabled ? (
+    <span className="inline-flex" title={description}>
+      {button}
+    </span>
+  ) : (
+    <Tooltip label={title}>{button}</Tooltip>
+  )
 }
