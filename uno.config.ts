@@ -131,7 +131,8 @@ export default defineConfig({
     'gh-bar-head': 'flex items-baseline justify-between gap-2 text-sm',
     'gh-track': 'mt-1 flex h-1.5 overflow-hidden rounded-full bg-tint/15',
     'gh-track-fill': 'h-full rounded-full bg-tint',
-    'gh-months': 'mt-2.5 grid grid-cols-[repeat(3,minmax(0,1fr))] items-end gap-1.5',
+    'gh-months':
+      'mt-2.5 grid grid-cols-[repeat(3,minmax(0,1fr))] @[450px]:grid-cols-[repeat(6,minmax(0,1fr))] items-end gap-1.5',
     'gh-month': 'grid justify-items-center gap-1 text-2xs text-soft',
     'gh-column': 'flex h-12 w-8 max-w-[62%] flex-col-reverse overflow-hidden rounded bg-idle/20',
     'gh-legend': 'mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-soft',
@@ -147,7 +148,6 @@ export default defineConfig({
       'grid justify-items-center gap-3 rounded-lg border-[0.5px] border-line-strong bg-surface px-4 py-8 text-center',
     'gh-empty-icon': 'grid size-10 place-items-center rounded-full bg-tint/10 text-tint',
     'gh-empty-title': 'text-md font-semibold',
-    'gh-footnote': 'pt-1 text-center text-2xs text-faint',
 
     /* ---------- filters and status ---------- */
     'gh-filter-row': 'flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5',
@@ -190,10 +190,7 @@ export default defineConfig({
     'gh-choice-text': 'grid min-w-0 gap-0.5',
     'gh-account-list': 'grid gap-3',
     'gh-account-form': 'flex flex-wrap items-end gap-2 rounded-md border border-line p-2',
-    'gh-role-btn':
-      'flex min-w-0 flex-wrap items-baseline justify-between gap-x-2.5 gap-y-0.5 rounded-md border-[0.5px] border-line-strong bg-surface px-2.5 py-2 text-left text-sm tabular-nums transition-colors @hover:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
     'gh-sync-account': 'grid gap-0.5',
-    'gh-link-form': 'grid gap-2',
     'gh-toolbar': 'flex flex-wrap gap-1.5',
   },
 })

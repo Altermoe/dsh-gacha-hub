@@ -6,7 +6,7 @@
 ## 项目现状
 
 - 这是独立版本的 DSH Host 插件 bundle，不是 DSH 主仓库的 workspace package。
-- 当前提供 DSH Web 右侧面板和合成示例数据，Host 入口声明供 Client 使用的运行时配置。
+- 当前提供 DSH Web 右侧面板、两款游戏的链接同步和 UIGF 文件读写，Host 入口注册 RPC 并管理档案。
 - 运行入口为编译后的 `lib/index.js`，装载声明为 `cordis.patch.yml`。
 - 目标 DSH 版本由 `package.json` 的 `engines.dsh` 声明；升级前核对实际运行版本和对应 API。
 

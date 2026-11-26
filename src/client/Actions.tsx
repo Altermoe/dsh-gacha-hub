@@ -1,33 +1,39 @@
 import { useId, useState } from 'react'
-import { games, type Game } from '../preferences.js'
-import { accountLabel, accountName, formatCount, pageName, type Translate } from './copy.js'
 import {
-  getImportPreview,
-  players,
+  defaultPlayer,
+  profileNameLimit,
+  type Account,
+  type AccountEdit,
   type AccountId,
-  type DemoAccount,
-  type DemoArchive,
-  type ImportSelection,
-  type Player,
-} from './demo.js'
+} from '../archive.js'
+import { type HubCall, type HubEndpoints, type MergeResult } from '../bridge.js'
+import { games, type Game } from '../preferences.js'
+import { useRequest } from './bridge.js'
+import {
+  accountLabel,
+  errorLabel,
+  formatCount,
+  pageName,
+  playerName,
+  type Translate,
+} from './copy.js'
 import { Button } from './ui/Button.js'
-import { cn } from './ui/class-names.js'
 import { Checkbox } from './ui/Checkbox.js'
 import { Select } from './ui/Select.js'
 import { TextField } from './ui/TextField.js'
-
-type Transfer = 'import' | 'export'
 
 export function GamePicker({
   t,
   game,
   options = games,
   onChange,
+  disabled = false,
 }: {
   t: Translate
   game: Game | undefined
   options?: readonly Game[]
   onChange: (game: Game) => void
+  disabled?: boolean
 }) {
   return (
     <Select
@@ -36,159 +42,64 @@ export function GamePicker({
       placeholder={t('chooseGame')}
       options={options.map((option) => ({ value: option, label: pageName(t, option) }))}
       onChange={onChange}
+      disabled={disabled}
     />
   )
 }
 
-export function TransferPreview({
+export function TransferPanel({
   t,
+  call,
   action,
   initialGame,
-  suggestedGame,
   initialAccount,
   player,
-  archive,
-  onImport,
-  onExport,
+  accounts,
+  onImported,
+  onExported,
 }: {
   t: Translate
-  action: Transfer
+  call: HubCall
+  action: 'import' | 'export'
   initialGame: Game | undefined
-  suggestedGame: Game | undefined
   initialAccount: AccountId | undefined
-  player: Player | undefined
-  archive: DemoArchive
-  onImport: (game: Game, selection: readonly ImportSelection[]) => void
-  onExport: (count: number) => void
+  player: string | undefined
+  accounts: readonly Account[]
+  onImported: (result: MergeResult) => void
+  onExported: (count: number) => void
 }) {
-  const [game, setGame] = useState<Game | undefined>(initialGame ?? suggestedGame)
+  const [game, setGame] = useState(initialGame)
 
   return (
     <div className="gh-dialog-stack">
-      <p className="gh-muted">{t(action === 'import' ? 'import.source' : 'export.scope')}</p>
+      <p className="gh-muted">
+        <a className="gh-link" href="https://uigf.org/" target="_blank" rel="noreferrer">
+          {t('transfer.format')}
+        </a>
+      </p>
       {initialGame === undefined && <GamePicker t={t} game={game} onChange={setGame} />}
       {game &&
         (action === 'import' ? (
           <ImportPreview
             key={game}
             t={t}
+            call={call}
             game={game}
-            player={player ?? 'me'}
-            archive={archive}
-            onConfirm={(selection) => onImport(game, selection)}
+            player={player}
+            onImport={onImported}
           />
         ) : (
           <ExportPreview
             key={game}
             t={t}
-            accounts={archive.accounts.filter(
-              (account) => account.game === game && (!player || player === account.player),
-            )}
-            history={archive.history}
+            call={call}
+            game={game}
+            accounts={accounts.filter((account) => account.game === game)}
             initialAccount={initialAccount}
-            onConfirm={onExport}
+            onExport={onExported}
           />
         ))}
     </div>
-  )
-}
-
-function ImportPreview({
-  t,
-  game,
-  player,
-  archive,
-  onConfirm,
-}: {
-  t: Translate
-  game: Game
-  player: Player
-  archive: DemoArchive
-  onConfirm: (selection: readonly ImportSelection[]) => void
-}) {
-  const id = useId()
-  const rows = getImportPreview(game, archive)
-  const [selection, setSelection] = useState<ReadonlySet<string>>(
-    () => new Set(rows.map(({ uid }) => uid)),
-  )
-  const [owners, setOwners] = useState<ReadonlyMap<string, Player>>(() => new Map())
-
-  return (
-    <>
-      <p className="gh-note">
-        {t('import.otherGame', { game: pageName(t, game === 'genshin' ? 'star-rail' : 'genshin') })}
-      </p>
-      <fieldset className="gh-transfer-list">
-        <legend className="sr-only">{t('account')}</legend>
-        {rows.map(({ uid, account, added, duplicates, invalid }) => (
-          <div
-            key={uid}
-            className={cn(
-              'grid gap-1.5 rounded-md border p-2.5 transition-colors',
-              selection.has(uid) ? 'border-accent/40 bg-accent/5' : 'border-line bg-surface',
-            )}
-          >
-            <label className="flex cursor-pointer items-start gap-2.5">
-              <Checkbox
-                className="mt-0.5"
-                checked={selection.has(uid)}
-                aria-describedby={`${id}-${uid}`}
-                onChange={(checked) => {
-                  setSelection((before) => toggleSelection(before, uid, checked))
-                }}
-              />
-              <span className="grid min-w-0 gap-0.5">
-                <strong className="text-sm font-semibold break-words">
-                  {t('account.uid', { uid })}
-                  {account &&
-                    (account.alias || account.defaultAlias) &&
-                    ` · ${accountName(t, account)}`}
-                </strong>
-                <span id={`${id}-${uid}`} className="text-xs text-soft">
-                  {t('import.row', { added, duplicates, invalid })}
-                </span>
-              </span>
-            </label>
-            {account ? (
-              <p className="pl-[26px] text-xs text-soft">
-                {t('account.owner', { player: t(`player.${account.player}`) })}
-              </p>
-            ) : (
-              <Select
-                className="pl-[26px]"
-                label={t('import.newOwner')}
-                value={owners.get(uid) ?? player}
-                disabled={!selection.has(uid)}
-                options={players.map((owner) => ({
-                  value: owner,
-                  label: t(`player.${owner}`),
-                }))}
-                onChange={(owner) => {
-                  setOwners((before) => new Map(before).set(uid, owner))
-                }}
-              />
-            )}
-          </div>
-        ))}
-        <Button
-          variant="primary"
-          className="justify-self-start"
-          disabled={selection.size === 0}
-          onClick={() =>
-            onConfirm(
-              rows
-                .filter(({ uid }) => selection.has(uid))
-                .map(({ uid, account }) => ({
-                  uid,
-                  player: account?.player ?? owners.get(uid) ?? player,
-                })),
-            )
-          }
-        >
-          {t('import.apply')}
-        </Button>
-      </fieldset>
-    </>
   )
 }
 
@@ -199,29 +110,208 @@ function toggleSelection<T>(before: ReadonlySet<T>, item: T, checked: boolean): 
   return next
 }
 
-function ExportPreview({
+function ImportPreview({
   t,
-  accounts,
-  history,
-  initialAccount,
-  onConfirm,
+  call,
+  game,
+  player,
+  onImport,
 }: {
   t: Translate
-  accounts: readonly DemoAccount[]
-  history: DemoArchive['history']
+  call: HubCall
+  game: Game
+  player: string | undefined
+  onImport: (result: MergeResult) => void
+}) {
+  const id = useId()
+  const [preview, setPreview] = useState<
+    HubEndpoints['preview-import']['output'] & { contents: string }
+  >()
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  const [owners, setOwners] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const [busy, setBusy] = useState<'preview' | 'import'>()
+  const [error, setError] = useState('')
+  const startRequest = useRequest()
+
+  async function openFile(file: File) {
+    const signal = startRequest()
+    setPreview(undefined)
+    setError('')
+    setBusy('preview')
+    try {
+      const contents = await file.text()
+      signal.throwIfAborted()
+      const result = await call('preview-import', { game, contents }, signal)
+      if (signal.aborted) return
+      setPreview({ ...result, contents })
+      setSelected(new Set(result.rows.filter(({ canImport }) => canImport).map(({ uid }) => uid)))
+      setOwners(new Map())
+    } catch (error) {
+      if (!signal.aborted) setError(errorLabel(t, error))
+    } finally {
+      if (!signal.aborted) setBusy(undefined)
+    }
+  }
+
+  async function confirm() {
+    if (!preview || !selected.size || busy) return
+    const signal = startRequest()
+    const selection = preview.rows
+      .filter(({ uid }) => selected.has(uid))
+      .map(({ uid, account }) => ({
+        uid,
+        player: account?.player ?? owners.get(uid) ?? player ?? defaultPlayer,
+      }))
+    setError('')
+    setBusy('import')
+    try {
+      const result = await call('import', { game, contents: preview.contents, selection }, signal)
+      if (!signal.aborted) onImport(result)
+    } catch (error) {
+      if (!signal.aborted) setError(errorLabel(t, error))
+    } finally {
+      if (!signal.aborted) setBusy(undefined)
+    }
+  }
+
+  return (
+    <>
+      <label className="gh-field">
+        <span className="gh-label">{t('import.file')}</span>
+        <input
+          className="gh-input py-1"
+          type="file"
+          accept=".json,application/json"
+          disabled={busy !== undefined}
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0]
+            if (file) void openFile(file)
+          }}
+        />
+      </label>
+      {busy === 'preview' && (
+        <p className="gh-muted" role="status">
+          {t('import.reading')}
+        </p>
+      )}
+      {preview?.otherGame && (
+        <p className="gh-note">
+          {t('import.otherGame', {
+            game: pageName(t, game === 'genshin' ? 'star-rail' : 'genshin'),
+          })}
+        </p>
+      )}
+      {preview && preview.rows.length > 0 && (
+        <fieldset className="gh-transfer-list" disabled={busy !== undefined}>
+          <legend className="sr-only">{t('account')}</legend>
+          {preview.rows.map(({ uid, account, added, duplicates, invalid, canImport }) => (
+            <div key={uid} className="grid gap-1.5 rounded-md border border-line p-2.5">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <Checkbox
+                  className="mt-0.5"
+                  checked={selected.has(uid)}
+                  disabled={!canImport || busy !== undefined}
+                  aria-describedby={`${id}-${uid}`}
+                  onChange={(checked) =>
+                    setSelected((before) => toggleSelection(before, uid, checked))
+                  }
+                />
+                <span className="grid min-w-0 gap-0.5">
+                  <strong className="text-sm font-semibold break-words">
+                    {account ? accountLabel(t, account) : t('account.uid', { uid })}
+                  </strong>
+                  <span id={`${id}-${uid}`} className="text-xs text-soft">
+                    {t('import.row', { added, duplicates, invalid })}
+                  </span>
+                </span>
+              </label>
+              {account ? (
+                <p className="pl-[26px] text-xs text-soft">
+                  {t('account.owner', { player: playerName(t, account.player) })}
+                </p>
+              ) : (
+                canImport && (
+                  <TextField
+                    className="pl-[26px]"
+                    label={t('import.newOwner')}
+                    value={owners.get(uid) ?? player ?? defaultPlayer}
+                    placeholder={playerName(t, defaultPlayer)}
+                    maxLength={profileNameLimit}
+                    disabled={!selected.has(uid) || busy !== undefined}
+                    onChange={(owner) => setOwners((before) => new Map(before).set(uid, owner))}
+                  />
+                )
+              )}
+            </div>
+          ))}
+          <Button
+            variant="primary"
+            className="justify-self-start"
+            disabled={selected.size === 0 || busy !== undefined}
+            onClick={() => void confirm()}
+          >
+            {busy === 'import' ? t('import.saving') : t('import.apply')}
+          </Button>
+        </fieldset>
+      )}
+      {error && (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  )
+}
+
+function ExportPreview({
+  t,
+  call,
+  game,
+  accounts,
+  initialAccount,
+  onExport,
+}: {
+  t: Translate
+  call: HubCall
+  game: Game
+  accounts: readonly Account[]
   initialAccount: AccountId | undefined
-  onConfirm: (count: number) => void
+  onExport: (count: number) => void
 }) {
   const [selected, setSelected] = useState<ReadonlySet<AccountId>>(
     () => new Set(initialAccount === undefined ? accounts.map(({ id }) => id) : [initialAccount]),
   )
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const startRequest = useRequest()
   const chosen = accounts.filter(({ id }) => selected.has(id))
-  const count = chosen.reduce((total, { id }) => total + (history.get(id)?.length ?? 0), 0)
-  if (accounts.length === 0) return <p>{t('export.none')}</p>
 
+  async function confirm() {
+    const signal = startRequest()
+    setBusy(true)
+    setError('')
+    try {
+      const contents = await call('export', { game, ids: chosen.map(({ id }) => id) }, signal)
+      if (signal.aborted) return
+      const url = URL.createObjectURL(new Blob([contents], { type: 'application/json' }))
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = `gacha-hub-${game}-uigf.json`
+      anchor.click()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      onExport(chosen.reduce((total, account) => total + account.records.length, 0))
+    } catch (error) {
+      if (!signal.aborted) setError(errorLabel(t, error))
+    } finally {
+      if (!signal.aborted) setBusy(false)
+    }
+  }
+
+  if (!accounts.length) return <p>{t('export.none')}</p>
   return (
-    <fieldset className="gh-transfer-list">
+    <fieldset className="gh-transfer-list" disabled={busy}>
       <legend className="sr-only">{t('account')}</legend>
+      <p className="gh-muted">{t('export.scope')}</p>
       {accounts.map((account) => (
         <label
           key={account.id}
@@ -231,15 +321,16 @@ function ExportPreview({
           <Checkbox
             className="mt-0.5"
             checked={selected.has(account.id)}
-            onChange={(checked) => {
+            disabled={busy}
+            onChange={(checked) =>
               setSelected((before) => toggleSelection(before, account.id, checked))
-            }}
+            }
           />
           <span className="gh-choice-text">
             <strong className="text-sm font-semibold">{accountLabel(t, account)}</strong>
             <span className="text-xs text-soft">
-              {t('drawCount', { count: formatCount(history.get(account.id)?.length ?? 0) })} ·{' '}
-              {t(`player.${account.player}`)}
+              {t('drawCount', { count: formatCount(account.records.length) })} ·{' '}
+              {playerName(t, account.player)}
             </span>
           </span>
         </label>
@@ -247,29 +338,34 @@ function ExportPreview({
       <Button
         variant="primary"
         className="justify-self-start"
-        disabled={chosen.length === 0}
-        onClick={() => onConfirm(count)}
+        disabled={chosen.length === 0 || busy}
+        onClick={() => void confirm()}
       >
-        {t('export.apply')}
+        {busy ? t('export.preparing') : t('export.apply')}
       </Button>
+      {error && (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
     </fieldset>
   )
 }
 
 export function AccountManager({
   t,
+  call,
   accounts,
   onSave,
 }: {
   t: Translate
-  accounts: readonly DemoAccount[]
-  onSave: (account: DemoAccount) => void
+  call: HubCall
+  accounts: readonly Account[]
+  onSave: (account: Account) => void
 }) {
-  if (accounts.length === 0) return <p>{t('account.none')}</p>
-
+  if (!accounts.length) return <p>{t('account.none')}</p>
   return (
     <div className="gh-account-list">
-      <p className="gh-muted">{t('account.autoSave')}</p>
       {games.map((game) => {
         const group = accounts.filter((account) => account.game === game)
         if (!group.length) return null
@@ -277,7 +373,7 @@ export function AccountManager({
           <section key={game} className="grid gap-1.5" data-game={game}>
             <h3 className="text-sm font-semibold text-soft">{pageName(t, game)}</h3>
             {group.map((account) => (
-              <AccountForm key={account.id} t={t} account={account} onSave={onSave} />
+              <AccountForm key={account.id} t={t} account={account} call={call} onSave={onSave} />
             ))}
           </section>
         )
@@ -289,19 +385,38 @@ export function AccountManager({
 function AccountForm({
   t,
   account,
+  call,
   onSave,
 }: {
   t: Translate
-  account: DemoAccount
-  onSave: (account: DemoAccount) => void
+  account: Account
+  call: HubCall
+  onSave: (account: Account) => void
 }) {
-  const [alias, setAlias] = useState(account.alias ?? '')
+  const [alias, setAlias] = useState(account.alias)
   const [player, setPlayer] = useState(account.player)
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState<{ text: string; error?: boolean }>()
+  const startRequest = useRequest()
+  const edit: AccountEdit = { id: account.id, alias: alias.trim(), player: player.trim() }
+  const changed = edit.alias !== account.alias || edit.player !== account.player
 
-  function commit(nextAlias = alias, nextPlayer = player) {
-    const trimmed = nextAlias.trim()
-    if (trimmed === (account.alias ?? '') && nextPlayer === account.player) return
-    onSave({ ...account, alias: trimmed, player: nextPlayer })
+  async function save() {
+    if (busy || !changed) return
+    const signal = startRequest()
+    setBusy(true)
+    setStatus(undefined)
+    try {
+      const result = await call('save-account', edit, signal)
+      if (!signal.aborted) {
+        setStatus({ text: t('account.saved') })
+        onSave(result)
+      }
+    } catch (error) {
+      if (!signal.aborted) setStatus({ text: errorLabel(t, error), error: true })
+    } finally {
+      if (!signal.aborted) setBusy(false)
+    }
   }
 
   return (
@@ -309,7 +424,7 @@ function AccountForm({
       className="gh-account-form"
       onSubmit={(event) => {
         event.preventDefault()
-        commit()
+        void save()
       }}
     >
       <p className="w-full text-xs font-medium text-soft">
@@ -319,21 +434,31 @@ function AccountForm({
         className="min-w-[8rem] flex-1"
         label={t('account.aliasHint')}
         value={alias}
-        maxLength={32}
-        placeholder={account.defaultAlias ? t(`account.${account.defaultAlias}`) : account.uid}
+        maxLength={profileNameLimit}
+        placeholder={account.uid}
+        disabled={busy}
         onChange={setAlias}
-        onBlur={() => commit()}
       />
-      <Select
+      <TextField
         className="min-w-[7rem] flex-1"
         label={t('player')}
         value={player}
-        options={players.map((owner) => ({ value: owner, label: t(`player.${owner}`) }))}
-        onChange={(next) => {
-          setPlayer(next)
-          commit(alias, next)
-        }}
+        maxLength={profileNameLimit}
+        placeholder={playerName(t, defaultPlayer)}
+        disabled={busy}
+        onChange={setPlayer}
       />
+      <Button type="submit" disabled={!changed || busy}>
+        {t('account.save')}
+      </Button>
+      {status && (
+        <p
+          role="status"
+          className={status.error ? 'w-full text-sm text-danger' : 'gh-muted w-full'}
+        >
+          {status.text}
+        </p>
+      )}
     </form>
   )
 }

@@ -1,5 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { CloseIcon } from '../icons.js'
 import { IconButton } from './Button.js'
 import { cn } from './class-names.js'
@@ -9,24 +9,19 @@ import { cn } from './class-names.js'
  *
  * Radix owns the portaled layer, focus trap and Escape dismissal; the panel
  * repeats `gh-scope` on the portal so the scoped normalize sheet applies
- * outside the sidebar too. `focusKey` moves focus back to the first control
- * after a multi-step panel replaces its body.
+ * outside the sidebar too.
  */
 export function Dialog({
   open,
   title,
   closeLabel,
   onClose,
-  onEscape,
-  focusKey,
   children,
 }: {
   open: boolean
   title: string
   closeLabel: string
   onClose: () => void
-  onEscape?: (() => void) | undefined
-  focusKey?: string | undefined
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
@@ -40,11 +35,6 @@ export function Dialog({
     target.focus()
     return true
   }
-
-  useEffect(() => {
-    if (!open || focusKey === undefined) return
-    focusFirstControl()
-  }, [focusKey, open])
 
   return (
     <DialogPrimitive.Root
@@ -68,11 +58,6 @@ export function Dialog({
             // button, matching the host action dialogs.
             event.preventDefault()
             if (!focusFirstControl()) content.current?.focus()
-          }}
-          onEscapeKeyDown={(event) => {
-            if (onEscape === undefined) return
-            event.preventDefault()
-            onEscape()
           }}
         >
           <header className="gh-dialog-head">

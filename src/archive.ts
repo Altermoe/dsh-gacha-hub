@@ -1,0 +1,58 @@
+import type { Game } from './preferences.js'
+
+export type AccountId = `${Game}_${string}`
+
+export interface DrawRecord {
+  id: string
+  pool: string
+  itemId: string
+  time: string
+  gachaId?: string | undefined
+  name?: string | undefined
+  itemType?: string | undefined
+  rank?: string | undefined
+  count?: string | undefined
+}
+
+export interface AccountHistory {
+  uid: string
+  timezone: number
+  lang?: string | undefined
+  records: readonly DrawRecord[]
+}
+
+export interface Account extends AccountHistory {
+  id: AccountId
+  game: Game
+  player: string
+  alias: string
+  lastSync?: string | undefined
+}
+
+export type AccountEdit = Pick<Account, 'id' | 'alias' | 'player'>
+
+export const defaultPlayer = ''
+export const profileNameLimit = 32
+
+export function accountId(game: Game, uid: string): AccountId {
+  return `${game}_${uid}`
+}
+
+export const poolTypes = {
+  genshin: ['100', '200', '301', '302', '400', '500'],
+  'star-rail': ['1', '2', '11', '12', '21', '22'],
+} as const
+
+export function poolGroup(game: Game, pool: string): string {
+  return game === 'genshin' && pool === '400' ? '301' : pool
+}
+
+export function compareDraws(saved: readonly DrawRecord[], incoming: readonly DrawRecord[]) {
+  const ids = new Set(saved.map(({ id }) => id))
+  const fresh = incoming.filter(({ id }) => {
+    if (ids.has(id)) return false
+    ids.add(id)
+    return true
+  })
+  return { fresh, added: fresh.length, duplicates: incoming.length - fresh.length }
+}

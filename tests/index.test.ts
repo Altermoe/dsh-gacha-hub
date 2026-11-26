@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { Context } from '@deepseek-ai/cordis'
 import { apply, Config, name } from '../src/index.js'
 
 test('exports the stable plugin name', () => {
   assert.equal(name, 'gacha-hub')
 })
 
-test('initializes without runtime side effects', () => {
-  assert.doesNotThrow(apply)
+test('loads preferences in a profile without the optional Web services', async (t) => {
+  const root = new Context()
+  const plugin = root.plugin({ apply, Config })
+  t.after(() => plugin.dispose())
+  await plugin
 })
 
 test('exposes validated live preferences with zero-configuration defaults', () => {
