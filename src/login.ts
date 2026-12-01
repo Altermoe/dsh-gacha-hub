@@ -1,4 +1,4 @@
-import type { Account } from './archive.js'
+import type { Account, AccountId } from './archive.js'
 import type { Game } from './preferences.js'
 
 export const loginMethods = ['qr', 'sms', 'cookie'] as const
@@ -20,11 +20,14 @@ export type LoginProof =
   | { geetest_challenge: string; geetest_validate: string; geetest_seccode: string }
   | { lot_number: string; captcha_output: string; pass_token: string; gen_time: string }
 
-export type LoginStart = { action: 'start'; game?: Game | undefined } & (
+type LoginInput =
   | { method: 'qr' }
   | { method: 'sms'; phone: string }
   | { method: 'cookie'; cookie: string }
-)
+
+export type LoginStart = { action: 'start'; game?: Game | undefined } & LoginInput
+
+type LoginReauth = { action: 'reauth'; target: AccountId } & LoginInput
 
 export type LoginContinuation =
   | { action: 'poll' }
@@ -33,6 +36,7 @@ export type LoginContinuation =
 
 export type LoginRequest =
   | LoginStart
+  | LoginReauth
   | { action: 'shared'; game?: Game | undefined }
   | (LoginContinuation & { id: string })
   | { action: 'cancel'; id: string }
@@ -46,5 +50,5 @@ export type LoginState =
 
 export type LoginProgress =
   | (LoginState & { id: string })
-  | { status: 'saved'; account: Account }
+  | { status: 'saved'; account: Account; updated?: true }
   | { status: 'cancelled' }

@@ -24,6 +24,15 @@ const handlers = {
     schema: z.null(),
     run: (_input, store) => store.list(),
   },
+  'account-avatars': {
+    authenticated: true,
+    schema: z.object({ ids: z.array(accountIdSchema) }),
+    run: ({ ids }, store, signal, login) =>
+      login.accountAvatars(
+        ids.filter((id) => store.get(id)),
+        signal,
+      ),
+  },
   'account-status': {
     authenticated: true,
     schema: z.object({ ids: z.array(accountIdSchema) }),

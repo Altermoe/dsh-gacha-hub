@@ -28,6 +28,7 @@ export function AccountLogin({
   call,
   game,
   method,
+  target,
   initialPlayer,
   onBack,
   onAdded,
@@ -36,9 +37,10 @@ export function AccountLogin({
   call: HubCall
   game: Game | undefined
   method: LoginMethod
+  target?: Account | undefined
   initialPlayer: string | undefined
   onBack: () => void
-  onAdded: (account: Account) => void
+  onAdded: (account: Account, updated?: boolean) => void
 }) {
   const [progress, setProgress] = useState<LoginProgress>()
   const [error, setError] = useState<unknown>()
@@ -68,23 +70,26 @@ export function AccountLogin({
     (request: LoginRequest) => {
       const signal = startRequest()
       const input =
-        (request.action === 'start' || request.action === 'shared') && game !== undefined
-          ? { ...request, game }
-          : request
+        request.action === 'start' && target
+          ? { ...request, action: 'reauth' as const, target: target.id }
+          : (request.action === 'start' || request.action === 'shared') && game !== undefined
+            ? { ...request, game }
+            : request
       return call('login', input, signal)
         .then((result) => {
           if (signal.aborted) return
           session.current = 'id' in result ? result.id : undefined
           if (result.status === 'roles') {
-            const roles =
-              game === undefined ? result.roles : result.roles.filter((role) => role.game === game)
+            const roles = result.roles.filter((role) =>
+              target ? roleKey(role) === target.id : game === undefined || role.game === game,
+            )
             const [onlyRole] = roles
             setProgress({ ...result, roles })
             setRoleId(roles.length === 1 && onlyRole ? roleKey(onlyRole) : undefined)
           } else {
             setProgress(result)
           }
-          if (result.status === 'saved') onAdded(result.account)
+          if (result.status === 'saved') onAdded(result.account, result.updated)
         })
         .catch((cause: unknown) => {
           if (!signal.aborted) setError(cause)
@@ -93,7 +98,7 @@ export function AccountLogin({
           if (!signal.aborted) setPending(undefined)
         })
     },
-    [call, game, onAdded, startRequest],
+    [call, game, onAdded, startRequest, target],
   )
 
   const run = useCallback(
@@ -126,7 +131,10 @@ export function AccountLogin({
   const noRoles =
     (progress?.status === 'roles' && progress.roles.length === 0) ||
     (error instanceof GachaError && error.code === 'no-account')
-  const ended = noRoles || (error instanceof GachaError && error.code === 'login-expired')
+  const ended =
+    noRoles ||
+    (error instanceof GachaError &&
+      (error.code === 'login-expired' || error.code === 'login-account-mismatch'))
   const role =
     progress?.status === 'roles' && progress.roles.find((value) => roleKey(value) === roleId)
 
@@ -143,7 +151,12 @@ export function AccountLogin({
           {t('account.login.back')}
         </Button>
       </div>
-      {method !== 'shared' && !ended && progress === undefined && (
+      {target && (
+        <p className="gh-muted">
+          {t('account.reauth.target', { game: pageName(t, target.game), uid: target.uid })}
+        </p>
+      )}
+      {!target && method !== 'shared' && !ended && progress === undefined && (
         <p className="gh-muted">{t('account.login.shareHint')}</p>
       )}
       {method === 'shared' && error !== undefined && !ended && !progress && (
@@ -298,43 +311,47 @@ export function AccountLogin({
                 id: progress.id,
                 game: role.game,
                 uid: role.uid,
-                player: player.trim(),
+                player: target?.player ?? player.trim(),
               })
           }}
         >
-          <Select
-            label={t('account.login.role')}
-            value={roleId}
-            placeholder={t('account.login.rolePlaceholder')}
-            options={progress.roles.map((value) => ({
-              value: roleKey(value),
-              label: [
-                pageName(t, value.game),
-                value.nickname,
-                t('account.uid', { uid: value.uid }),
-                value.regionName,
-              ]
-                .filter(Boolean)
-                .join(' · '),
-            }))}
-            onChange={setRoleId}
-            disabled={busy}
-          />
-          <TextField
-            label={t('player')}
-            value={player}
-            onChange={setPlayer}
-            maxLength={profileNameLimit}
-            placeholder={playerName(t, defaultPlayer)}
-            disabled={busy}
-          />
+          {!target && (
+            <>
+              <Select
+                label={t('account.login.role')}
+                value={roleId}
+                placeholder={t('account.login.rolePlaceholder')}
+                options={progress.roles.map((value) => ({
+                  value: roleKey(value),
+                  label: [
+                    pageName(t, value.game),
+                    value.nickname,
+                    t('account.uid', { uid: value.uid }),
+                    value.regionName,
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                }))}
+                onChange={setRoleId}
+                disabled={busy}
+              />
+              <TextField
+                label={t('player')}
+                value={player}
+                onChange={setPlayer}
+                maxLength={profileNameLimit}
+                placeholder={playerName(t, defaultPlayer)}
+                disabled={busy}
+              />
+            </>
+          )}
           <Button
             className="justify-self-start"
             variant="primary"
             type="submit"
             disabled={busy || !role}
           >
-            {t('account.save')}
+            {t(target ? 'account.reauth.save' : 'account.save')}
           </Button>
         </form>
       )}
@@ -346,9 +363,11 @@ export function AccountLogin({
       {(error !== undefined || noRoles) && (
         <p className="text-sm text-danger" role="alert">
           {noRoles
-            ? game === undefined
-              ? t('account.login.noRoles')
-              : t('account.login.noRolesForGame', { game: pageName(t, game) })
+            ? target
+              ? t('error.login-account-mismatch')
+              : game === undefined
+                ? t('account.login.noRoles')
+                : t('account.login.noRolesForGame', { game: pageName(t, game) })
             : errorLabel(t, error)}
         </p>
       )}

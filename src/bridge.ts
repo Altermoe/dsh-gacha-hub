@@ -18,6 +18,7 @@ export const errorCodes = [
   'login-unavailable',
   'login-failed',
   'login-expired',
+  'login-account-mismatch',
   'invalid-credentials',
   'invalid-file',
   'no-game-in-file',
@@ -61,6 +62,10 @@ export interface AccountStatus {
 
 export interface HubEndpoints {
   archive: { input: null; output: readonly Account[] }
+  'account-avatars': {
+    input: { ids: AccountId[] }
+    output: Partial<Record<AccountId, string>>
+  }
   'account-status': {
     input: { ids: AccountId[] }
     output: Partial<Record<AccountId, AccountStatus>>

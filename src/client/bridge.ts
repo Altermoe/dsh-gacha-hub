@@ -25,8 +25,11 @@ export function connectHub(rpc: ClientRpc): HubCall {
     if (
       (endpoint === 'login-methods' ||
         endpoint === 'refresh-accounts' ||
+        endpoint === 'account-avatars' ||
         endpoint === 'account-status' ||
-        endpoint === 'delete-account') &&
+        endpoint === 'delete-account' ||
+        (endpoint === 'login' &&
+          (payload as HubEndpoints['login']['input']).action === 'reauth')) &&
       result.error.code === 'invalid-request'
     ) {
       throw new GachaError('login-host-outdated')

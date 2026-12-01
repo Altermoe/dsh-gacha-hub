@@ -78,6 +78,10 @@ test('validates credential inputs and leaves login unavailable without an adapte
     loginRequestSchema.safeParse({ ...multiline, cookie: 'a=b\0other=x' }).success,
     false,
   )
+  const reauth = { action: 'reauth', method: 'qr', target: accountId(role.game, uid) } as const
+  assert.deepEqual(loginRequestSchema.parse(reauth), reauth)
+  assert.equal(loginRequestSchema.safeParse({ ...reauth, target: 'genshin_0' }).success, false)
+  assert.equal(loginRequestSchema.safeParse({ ...reauth, method: 'shared' }).success, false)
   const { request, login, store } = fixture()
   assert.deepEqual(await login.methods(), [])
   await assert.rejects(request(startSms), { code: 'login-unavailable' })
@@ -198,7 +202,7 @@ test('only verified role IDs can save and existing archives keep their fields', 
   } as const
   await assert.rejects(request({ ...save, uid: '100000002' }), { code: 'invalid-request' })
   await assert.rejects(request({ ...save, game: 'star-rail' }), { code: 'invalid-request' })
-  assert.deepEqual(await request(save), { status: 'saved', account: existing })
+  assert.deepEqual(await request(save), { status: 'saved', account: existing, updated: true })
   assert.deepEqual(store.list(), [existing])
   await assert.rejects(request(save), { code: 'login-expired' })
 })
@@ -258,6 +262,110 @@ test('ends a game-scoped login when the user has roles only for another game', a
   const poll = { action: 'poll', id: started.id } as const
   await assert.rejects(request(poll), { code: 'no-account' })
   await assert.rejects(request(poll), { code: 'login-expired' })
+  assert.deepEqual(store.list(), [])
+})
+
+test('reauthenticates one existing account and preserves its history and metadata', async (t) => {
+  const target = accountId(role.game, uid)
+  const other = { ...role, uid: '100000002' }
+  const rail: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
+  const existing: Account = {
+    id: target,
+    game: role.game,
+    uid,
+    player: 'Existing owner',
+    alias: 'Existing alias',
+    timezone: 8,
+    lastSync: '2025-08-01T03:04:00.000Z',
+    historyHeads: { '301': '2' },
+    records: [{ pool: '301', id: '1', itemId: '1234', time: '2025-08-01T03:04:00.000Z' }],
+  }
+  const replacement = { ...session, stoken: 'replacement' }
+  const key = 'gacha-hub/miyoushe-10'
+  const { request, store, lifetime, credentials } = fixture(
+    {
+      async start(input) {
+        assert.equal(input.action, 'start')
+        assert.equal(input.game, role.game)
+        assert.equal('target' in input, false)
+        if (input.method === 'cookie') {
+          return { view: { status: 'roles', roles: [other, rail] }, session: replacement }
+        }
+        return {
+          view: qr,
+          resume: async () => ({
+            view: { status: 'roles', roles: [other, role, rail] },
+            session: replacement,
+          }),
+        }
+      },
+    },
+    existing,
+  )
+  t.after(() => lifetime.abort())
+  await saveGrant(credentials, { publisher: 'miyoushe', session, roles: [role] }, lifetime.signal)
+  const before = await credentials.readRecord(key)
+  await assert.rejects(
+    request({ action: 'reauth', method: 'qr', target: accountId(other.game, other.uid) }),
+    { code: 'no-account' },
+  )
+  await assert.rejects(
+    request({ action: 'reauth', method: 'cookie', cookie: 'fixture=value', target }),
+    { code: 'login-account-mismatch' },
+  )
+  const started = await request({ action: 'reauth', method: 'qr', target })
+  assert.equal(started.status, 'qr')
+  const progress = await request({ action: 'poll', id: started.id })
+  assert.equal(progress.status, 'roles')
+  assert.deepEqual(progress.roles, [role])
+  const save = {
+    action: 'save',
+    id: progress.id,
+    game: role.game,
+    uid,
+    player: 'New owner',
+  } as const
+  await assert.rejects(request({ ...save, uid: other.uid }), { code: 'invalid-request' })
+  await assert.rejects(request({ ...save, game: rail.game }), { code: 'invalid-request' })
+  assert.deepEqual(await credentials.readRecord(key), before)
+  const edited = await store.edit({ id: target, alias: 'Edited while signing in' }, lifetime.signal)
+  assert.deepEqual(await request(save), { status: 'saved', account: edited, updated: true })
+  assert.deepEqual(store.list(), [{ ...existing, alias: edited.alias }])
+  assert.deepEqual(await credentials.readRecord(key), {
+    kind: 'grant',
+    payload: { publisher: 'miyoushe', session: replacement, roles: [other, role, rail] },
+  })
+})
+
+test('ends a reauthentication flow after a mismatched role or deletion of the target account', async (t) => {
+  const target = accountId(role.game, uid)
+  let discovered = [{ ...role, uid: '100000002' }]
+  const { request, store, lifetime, credentials } = fixture({
+    async start() {
+      return {
+        view: qr,
+        resume: async () => ({ view: { status: 'roles', roles: discovered }, session }),
+      }
+    },
+  })
+  t.after(() => lifetime.abort())
+  await store.merge(role.game, { uid, timezone: 8, records: [] }, '', lifetime.signal)
+  const first = await request({ action: 'reauth', method: 'qr', target })
+  assert.equal(first.status, 'qr')
+  const poll = { action: 'poll', id: first.id } as const
+  await assert.rejects(request(poll), { code: 'login-account-mismatch' })
+  await assert.rejects(request(poll), { code: 'login-expired' })
+
+  discovered = [role]
+  const second = await request({ action: 'reauth', method: 'qr', target })
+  assert.equal(second.status, 'qr')
+  assert.equal((await request({ ...poll, id: second.id })).status, 'roles')
+  await store.delete(target, lifetime.signal)
+  await assert.rejects(
+    request({ action: 'save', id: second.id, game: role.game, uid, player: '' }),
+    { code: 'no-account' },
+  )
+  assert.deepEqual(await credentials.listRecords(), [])
   assert.deepEqual(store.list(), [])
 })
 
@@ -321,7 +429,7 @@ test('shares a publisher grant across games and restarts and refreshes only its 
   assert.equal(loginCalls, 1)
 })
 
-test('re-login replaces only this publisher identity and a previous shared picker cannot restore revoked roles', async (t) => {
+test('adding the same account with another login method replaces only its publisher grant', async (t) => {
   const rail: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
   const extraRole: LoginRole = { ...rail, uid: '88888' }
   const separateAccount = { ...session, aid: '20', stoken: 'other-token' }
@@ -338,8 +446,8 @@ test('re-login replaces only this publisher identity and a previous shared picke
     },
   })
   t.after(() => lifetime.abort())
-  const save = async (selected: LoginRole) => {
-    const progress = await request({ action: 'start', method: 'qr' })
+  const save = async (selected: LoginRole, start: Extract<LoginRequest, { action: 'start' }>) => {
+    const progress = await request(start)
     assert.equal(progress.status, 'roles')
     const saved = await request({
       action: 'save',
@@ -349,22 +457,24 @@ test('re-login replaces only this publisher identity and a previous shared picke
       player: '',
     })
     assert.equal(saved.status, 'saved')
-    return saved.account
+    return saved
   }
-  const first = await save(role)
+  const qrStart = { action: 'start', method: 'qr' } as const
+  const first = await save(role, qrStart)
   const pending = await request({ action: 'shared', game: 'star-rail' })
   assert.equal(pending.status, 'roles')
   terminal = { view: { status: 'roles', roles: [extraRole] }, session: separateAccount }
-  const second = await save(extraRole)
+  const second = await save(extraRole, qrStart)
   terminal = { ...roles, session: replacement }
-  await save(role)
+  const updated = await save(role, { action: 'start', method: 'cookie', cookie: 'fixture=value' })
+  assert.deepEqual(updated, { ...first, updated: true })
   await assert.rejects(
     request({ action: 'save', id: pending.id, game: rail.game, uid: rail.uid, player: '' }),
     { code: 'invalid-credentials' },
   )
   assert.equal((await credentials.listRecords()).length, 2)
-  await login.openHistory(first, lifetime.signal)
-  await login.openHistory(second, lifetime.signal)
+  await login.openHistory(first.account, lifetime.signal)
+  await login.openHistory(second.account, lifetime.signal)
   assert.deepEqual(calls, [replacement.stoken, separateAccount.stoken])
 })
 

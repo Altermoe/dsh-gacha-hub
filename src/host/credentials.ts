@@ -82,6 +82,41 @@ export async function storedGrants(credentials: HostCredentials, signal: AbortSi
 type DiscoverRoles = NonNullable<LoginProvider['listRoles']>
 type ReadAvatar = (aid: string, signal: AbortSignal) => Promise<string | undefined>
 
+function matchingGrants(grants: readonly PublisherGrant[], id: AccountId) {
+  return grants.filter(({ publisher, roles }) =>
+    roles.some(
+      ({ game, uid }) => publisherByGame[game] === publisher && accountId(game, uid) === id,
+    ),
+  )
+}
+
+export async function accountAvatars(
+  ids: readonly AccountId[],
+  credentials: HostCredentials,
+  readAvatar: ReadAvatar,
+  signal: AbortSignal,
+): Promise<Partial<Record<AccountId, string>>> {
+  if (!ids.length) return {}
+  const grants = await storedGrants(credentials, signal)
+  const lookups = new Map<PublisherGrant, ReturnType<ReadAvatar>>()
+  const avatars: Partial<Record<AccountId, string>> = {}
+  await Promise.all(
+    Array.from(new Set(ids), async (id) => {
+      const [grant, conflicting] = matchingGrants(grants, id)
+      if (!grant || conflicting) return
+      let lookup = lookups.get(grant)
+      if (!lookup) {
+        lookup = readAvatar(grant.session.aid, signal).catch(() => undefined)
+        lookups.set(grant, lookup)
+      }
+      const url = await lookup
+      if (url) avatars[id] = url
+    }),
+  )
+  signal.throwIfAborted()
+  return avatars
+}
+
 async function checkGrantRoles(
   session: MiyousheSession,
   discover: DiscoverRoles,
@@ -126,11 +161,7 @@ export async function accountStatuses(
   const checks = new Map<PublisherGrant, ReturnType<typeof checkGrant>>()
   const result = await Promise.all(
     Array.from(new Set(ids), async (id): Promise<[AccountId, AccountStatus]> => {
-      const [grant, conflicting] = grants.filter(({ publisher, roles }) =>
-        roles.some(
-          ({ game, uid }) => publisherByGame[game] === publisher && accountId(game, uid) === id,
-        ),
-      )
+      const [grant, conflicting] = matchingGrants(grants, id)
       if (conflicting) return [id, { state: 'error' }]
       if (!grant) return [id, { state: 'missing' }]
       let check = checks.get(grant)

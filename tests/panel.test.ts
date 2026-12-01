@@ -7,6 +7,7 @@ import type { HubCall } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/AccountManager.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
+import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshForm } from '../src/client/RefreshPanel.js'
 import { getPlayerScope } from '../src/client/view.js'
@@ -48,9 +49,12 @@ test('the player selector only lists owners of existing accounts', () => {
 test('both online refresh dialogs are accessible from the toolbar once the archive loads', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label) => dictionary[label]
-    const buttons = renderToStaticMarkup(
-      createElement(Panel, { t, config: undefined, call }),
-    ).match(/<button\b[^>]*>/g)
+    const html = renderToStaticMarkup(createElement(Panel, { t, config: undefined, call }))
+    const header = /<\/nav><section class="gh-main"[^>]*><header\b[^>]*>(.*?)<\/header>/.exec(
+      html,
+    )?.[1]
+    assert.ok(header, 'The toolbar belongs to the content section beside the game navigation')
+    const buttons = header.match(/<button\b[^>]*>/g)
     assert.ok(buttons)
 
     for (const label of ['refresh.incremental', 'refresh.full'] as const) {
@@ -62,6 +66,43 @@ test('both online refresh dialogs are accessible from the toolbar once the archi
 
     assert.ok(buttons.every((button) => !/aria-label="(?:Sync|同步)(?:"| ·)/.test(button)))
   }
+})
+
+test('the game account selector displays one identity with avatar, alias and full UID', () => {
+  const t: Translate = (key, params) =>
+    dictionaries.zh[key].replace('{uid}', String(params?.uid ?? ''))
+  const game = 'genshin'
+  const [primary, secondary] = ['常用账号', ''].map((alias, index): Account => {
+    const uid = String(100000001 + index)
+    return { id: accountId(game, uid), game, uid, alias, player: '', timezone: 8, records: [] }
+  })
+  assert.ok(primary && secondary)
+  const avatar = 'https://example.com/avatar.png'
+  const render = (accounts: Account[], account?: Account) =>
+    renderToStaticMarkup(
+      createElement(GameAccountSelect, {
+        t,
+        game,
+        accounts,
+        account,
+        avatars: { [primary.id]: avatar },
+        onChange: () => assert.fail(),
+      }),
+    )
+
+  for (const html of [render([primary]), render([primary, secondary], primary)]) {
+    assert.equal(html.match(/role="combobox"/g)?.length, 1)
+    assert.ok(html.includes(primary.alias))
+    assert.ok(html.includes(t('account.uid', { uid: primary.uid })))
+    assert.match(html, /<img\b[^>]*src="https:\/\/example\.com\/avatar\.png"/)
+    assert.doesNotMatch(html, new RegExp(secondary.uid))
+  }
+  assert.ok(render([primary, secondary]).includes(t('allAccounts')))
+  const withoutAliasOrAvatar = render([secondary])
+  assert.ok(withoutAliasOrAvatar.includes(t('account.uid', { uid: secondary.uid })))
+  assert.doesNotMatch(withoutAliasOrAvatar, /<img\b/)
+  assert.match(withoutAliasOrAvatar, /gh-selector-avatar[^>]*><svg\b/)
+  assert.match(render([]), /<button\b[^>]*disabled/)
 })
 
 test('refresh uses only signed-in roles in the visible scope and requires a choice for multiple roles', () => {

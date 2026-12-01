@@ -1,5 +1,5 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CheckIcon, ChevronDownIcon } from '../icons.js'
 import { cn } from './class-names.js'
 
@@ -7,6 +7,7 @@ export interface SelectOption<T extends string> {
   value: T
   label: string
   disabled?: boolean
+  content?: ReactNode
 }
 
 /**
@@ -16,22 +17,29 @@ export interface SelectOption<T extends string> {
  */
 export function Select<T extends string>({
   label,
+  ariaLabel,
   value,
   options,
   onChange,
   placeholder,
   disabled = false,
   className,
+  detailed = false,
+  game,
 }: {
   label?: string
+  ariaLabel?: string
   value: T | undefined
   options: readonly SelectOption<T>[]
   onChange: (value: T) => void
   placeholder?: string
   disabled?: boolean
   className?: string
+  detailed?: boolean
+  game?: string
 }) {
   const labelId = useId()
+  const selected = options.find((option) => option.value === value)
   return (
     <div className={cn('gh-field', className)}>
       {label !== undefined && (
@@ -40,7 +48,7 @@ export function Select<T extends string>({
         </span>
       )}
       <SelectPrimitive.Root
-        value={value ?? ''}
+        value={selected?.value ?? ''}
         disabled={disabled}
         onValueChange={(next) => {
           const option = options.find((entry) => entry.value === next)
@@ -49,9 +57,14 @@ export function Select<T extends string>({
       >
         <SelectPrimitive.Trigger
           aria-labelledby={label === undefined ? undefined : labelId}
-          className="gh-select-trigger"
+          aria-label={ariaLabel}
+          className={cn('gh-select-trigger', detailed ? 'h-12 border-solid px-2' : 'h-8 px-2.5')}
         >
-          <SelectPrimitive.Value placeholder={placeholder} className="min-w-0 flex-1 truncate" />
+          <span className="min-w-0 flex-1 truncate">
+            <SelectPrimitive.Value placeholder={placeholder}>
+              {selected?.content ?? selected?.label}
+            </SelectPrimitive.Value>
+          </span>
           <ChevronDownIcon className="size-3.5 shrink-0 text-faint" />
         </SelectPrimitive.Trigger>
         <SelectPrimitive.Portal>
@@ -59,20 +72,24 @@ export function Select<T extends string>({
             position="popper"
             sideOffset={4}
             collisionPadding={8}
-            className="gh-scope gh-select-content"
+            className={cn('gh-scope gh-select-content', detailed && 'gh-select-content-detailed')}
+            data-game={game}
           >
             <SelectPrimitive.Viewport>
               {options.map((option) => (
                 <SelectPrimitive.Item
                   key={option.value}
                   value={option.value}
+                  textValue={option.label}
                   disabled={option.disabled}
-                  className="gh-select-item"
+                  className={cn('gh-select-item', detailed ? 'h-12' : 'h-8')}
                 >
                   <SelectPrimitive.ItemIndicator className="gh-select-indicator">
                     <CheckIcon className="size-3.5" />
                   </SelectPrimitive.ItemIndicator>
-                  <SelectPrimitive.ItemText>{option.label}</SelectPrimitive.ItemText>
+                  <SelectPrimitive.ItemText asChild>
+                    <span className="min-w-0 truncate">{option.content ?? option.label}</span>
+                  </SelectPrimitive.ItemText>
                 </SelectPrimitive.Item>
               ))}
             </SelectPrimitive.Viewport>

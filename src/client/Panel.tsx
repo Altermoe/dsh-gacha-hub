@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useRef,
   useState,
   useSyncExternalStore,
@@ -8,7 +9,7 @@ import {
   type MouseEventHandler,
 } from 'react'
 import type { Account, AccountId } from '../archive.js'
-import type { HubCall } from '../bridge.js'
+import type { HubCall, HubEndpoints } from '../bridge.js'
 import {
   defaultHistoryLimit,
   defaultPage,
@@ -20,8 +21,6 @@ import {
 import { AccountManager } from './AccountManager.js'
 import { TransferPanel } from './Actions.js'
 import {
-  accountLabel,
-  accountName,
   errorLabel,
   formatCount,
   navName,
@@ -31,6 +30,7 @@ import {
   type Translate,
 } from './copy.js'
 import { GameDetails, Overview } from './Dashboard.js'
+import { GameAccountSelect } from './GameAccountSelect.js'
 import {
   AccountsIcon,
   ChevronDownIcon,
@@ -99,6 +99,8 @@ export function Panel({
   const historyLimit = usePreference(config?.historyLimit, defaultHistoryLimit)
   const [archive, setArchive] = useState<readonly Account[]>()
   const [archiveError, setArchiveError] = useState<unknown>()
+  const [avatars, setAvatars] = useState<HubEndpoints['account-avatars']['output']>({})
+  const [avatarRevision, setAvatarRevision] = useState(0)
   const [view, setView] = useState<View>({})
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
   const [action, setAction] = useState<Action | null>(null)
@@ -129,25 +131,46 @@ export function Panel({
   }, [loadArchive])
 
   const page = view.page ?? configPage
+  const overview = page === 'overview'
+  const accounts = archive ?? []
   const {
     players,
     player: activePlayer,
     accounts: playerAccounts,
-  } = getPlayerScope(archive ?? [], view.player)
-  const gameAccounts = playerAccounts.filter((account) => account.game === page)
-  const currentAccount = gameAccounts.find(({ id }) => id === view.account)
-  const contextAccount = currentAccount ?? (gameAccounts.length === 1 ? gameAccounts[0] : undefined)
+  } = getPlayerScope(accounts, view.player)
+  const gameAccounts = accounts.filter((account) => account.game === page)
+  const currentAccount =
+    gameAccounts.find(({ id }) => id === view.account) ??
+    (gameAccounts.length === 1 ? gameAccounts[0] : undefined)
+  const actionAccounts = overview ? playerAccounts : gameAccounts
+  const actionPlayer = overview ? activePlayer : currentAccount?.player
   const scopedGames = games.filter((game) => selectedGames.includes(game))
-  const visible =
-    page === 'overview'
-      ? playerAccounts.filter((account) => scopedGames.includes(account.game))
-      : currentAccount
-        ? [currentAccount]
-        : gameAccounts
+  const visible = overview
+    ? playerAccounts.filter((account) => scopedGames.includes(account.game))
+    : currentAccount
+      ? [currentAccount]
+      : gameAccounts
   const draws = getDraws(visible)
-  const filtered = page === 'overview' && scopedGames.length !== games.length
+  const filtered = overview && scopedGames.length !== games.length
   const transferGame = getActionGame(page, scopedGames)
-  const heading = page === 'overview' ? t('overviewTitle') : pageName(t, page)
+  const heading = overview ? t('overviewTitle') : pageName(t, page)
+  const headingId = useId()
+  const avatarIds = gameAccounts.map(({ id }) => id).join(',')
+
+  useEffect(() => {
+    if (!avatarIds) return
+    const controller = new AbortController()
+    const ids = avatarIds.split(',') as AccountId[]
+    void call('account-avatars', { ids }, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) setAvatars(result)
+      },
+      () => {
+        if (!controller.signal.aborted) setAvatars({})
+      },
+    )
+    return () => controller.abort()
+  }, [avatarIds, avatarRevision, call])
 
   function navigate(update: View) {
     setView((before) => ({ ...before, ...update }))
@@ -180,10 +203,11 @@ export function Panel({
   }, [])
 
   const onAccountAdded = useCallback(
-    (account: Account) => {
+    (account: Account, updated = false) => {
       rememberAccount(account)
       setView({ page: account.game, player: account.player, account: account.id })
-      setNotice({ label: 'account.login.saved', params: {} })
+      setNotice({ label: updated ? 'account.login.updated' : 'account.login.saved', params: {} })
+      setAvatarRevision((before) => before + 1)
       setAction(null)
       loadArchive()
     },
@@ -194,83 +218,6 @@ export function Panel({
 
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
-      <header className="gh-header" data-game={page}>
-        <div className="flex min-w-0 flex-1 items-center gap-1">
-          <Menu
-            trigger={
-              <button type="button" className="gh-player">
-                <PlayerIcon className="size-4 shrink-0 text-soft" />
-                <span className="min-w-0 truncate">
-                  {activePlayer === undefined ? t('allPlayers') : playerName(t, activePlayer)}
-                </span>
-                <ChevronDownIcon className="size-3 shrink-0 text-faint" />
-              </button>
-            }
-          >
-            <MenuLabel>{t('player')}</MenuLabel>
-            <MenuRadioGroup
-              value={activePlayer === undefined ? '' : `:${activePlayer}`}
-              onChange={(value) =>
-                navigate({ player: value ? value.slice(1) : undefined, account: undefined })
-              }
-            >
-              <MenuRadioItem value="">{t('allPlayers')}</MenuRadioItem>
-              {players.map((player) => (
-                <MenuRadioItem key={player} value={`:${player}`}>
-                  {playerName(t, player)}
-                </MenuRadioItem>
-              ))}
-            </MenuRadioGroup>
-          </Menu>
-          {contextAccount && (
-            <span
-              className="gh-context hidden @[420px]:inline-flex"
-              title={`${t('account.uid', { uid: contextAccount.uid })} · ${playerName(t, contextAccount.player)}`}
-            >
-              <span className="gh-dot" aria-hidden="true" />
-              <span className="min-w-0 truncate">{accountName(contextAccount)}</span>
-            </span>
-          )}
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <ToolButton
-            label={t('refresh.incremental')}
-            icon={IncrementalRefreshIcon}
-            disabled={!archive}
-            active={action === 'incremental'}
-            onClick={(event) => openAction('incremental', event.currentTarget)}
-          />
-          <ToolButton
-            label={t('refresh.full')}
-            icon={FullRefreshIcon}
-            disabled={!archive}
-            active={action === 'full'}
-            onClick={(event) => openAction('full', event.currentTarget)}
-          />
-          <ToolButton
-            label={t('import.short')}
-            icon={ImportIcon}
-            disabled={!archive}
-            active={action === 'import'}
-            onClick={(event) => openAction('import', event.currentTarget)}
-          />
-          <ToolButton
-            label={t('export.short')}
-            icon={ExportIcon}
-            disabled={!draws.length}
-            hint={archive && !draws.length ? t('export.empty') : undefined}
-            active={action === 'export'}
-            onClick={(event) => openAction('export', event.currentTarget)}
-          />
-          <ToolButton
-            label={t('account.manage')}
-            icon={AccountsIcon}
-            disabled={!archive}
-            active={action === 'accounts'}
-            onClick={(event) => openAction('accounts', event.currentTarget)}
-          />
-        </div>
-      </header>
       <div className="gh-body">
         <nav className="gh-nav" aria-label={t('nav')}>
           {pages.map((option) => (
@@ -294,10 +241,90 @@ export function Panel({
             </button>
           ))}
         </nav>
-        <div className="gh-scroll">
-          <div className="gh-layout">
-            <div className="gh-page">
-              <h1 className="sr-only">{heading}</h1>
+        <section className="gh-main" aria-labelledby={headingId}>
+          <header className="gh-header" data-game={page}>
+            {overview ? (
+              <Menu
+                trigger={
+                  <button type="button" className="gh-header-selector gh-player">
+                    <PlayerIcon className="size-4 shrink-0 text-soft" />
+                    <span className="min-w-0 truncate">
+                      {activePlayer === undefined ? t('allPlayers') : playerName(t, activePlayer)}
+                    </span>
+                    <ChevronDownIcon className="ml-auto size-3.5 shrink-0 text-faint" />
+                  </button>
+                }
+              >
+                <MenuLabel>{t('player')}</MenuLabel>
+                <MenuRadioGroup
+                  value={activePlayer === undefined ? '' : `:${activePlayer}`}
+                  onChange={(value) =>
+                    navigate({ player: value ? value.slice(1) : undefined, account: undefined })
+                  }
+                >
+                  <MenuRadioItem value="">{t('allPlayers')}</MenuRadioItem>
+                  {players.map((player) => (
+                    <MenuRadioItem key={player} value={`:${player}`}>
+                      {playerName(t, player)}
+                    </MenuRadioItem>
+                  ))}
+                </MenuRadioGroup>
+              </Menu>
+            ) : (
+              <GameAccountSelect
+                t={t}
+                game={page}
+                accounts={gameAccounts}
+                account={currentAccount}
+                avatars={avatars}
+                avatarRevision={avatarRevision}
+                onChange={(account) => navigate({ account })}
+              />
+            )}
+            <div className="gh-actions">
+              <ToolButton
+                label={t('refresh.incremental')}
+                icon={IncrementalRefreshIcon}
+                disabled={!archive}
+                active={action === 'incremental'}
+                onClick={(event) => openAction('incremental', event.currentTarget)}
+              />
+              <ToolButton
+                label={t('refresh.full')}
+                icon={FullRefreshIcon}
+                disabled={!archive}
+                active={action === 'full'}
+                onClick={(event) => openAction('full', event.currentTarget)}
+              />
+              <ToolButton
+                label={t('import.short')}
+                icon={ImportIcon}
+                disabled={!archive}
+                active={action === 'import'}
+                onClick={(event) => openAction('import', event.currentTarget)}
+              />
+              <ToolButton
+                label={t('export.short')}
+                icon={ExportIcon}
+                disabled={!draws.length}
+                hint={archive && !draws.length ? t('export.empty') : undefined}
+                active={action === 'export'}
+                onClick={(event) => openAction('export', event.currentTarget)}
+              />
+              <ToolButton
+                label={t('account.manage')}
+                icon={AccountsIcon}
+                disabled={!archive}
+                active={action === 'accounts'}
+                onClick={(event) => openAction('accounts', event.currentTarget)}
+              />
+            </div>
+          </header>
+          <div className="gh-scroll">
+            <div className="gh-layout gh-page">
+              <h1 className="sr-only" id={headingId}>
+                {heading}
+              </h1>
               {notice && (
                 <div
                   ref={statusStrip}
@@ -326,7 +353,7 @@ export function Panel({
                 )
               ) : (
                 <>
-                  {page === 'overview' ? (
+                  {overview && (
                     <div className="gh-filter-row">
                       <span className="gh-filter-label">{t('games')}</span>
                       <div className="gh-filters" role="group" aria-label={t('games')}>
@@ -345,47 +372,11 @@ export function Panel({
                         ))}
                       </div>
                     </div>
-                  ) : gameAccounts.length > 1 ? (
-                    <div className="gh-filter-row">
-                      <span className="gh-filter-label">{t('account')}</span>
-                      <div className="gh-filters" role="group" aria-label={t('account')}>
-                        <button
-                          type="button"
-                          className="gh-chip"
-                          data-game={page}
-                          aria-pressed={!currentAccount}
-                          onClick={() => navigate({ account: undefined })}
-                        >
-                          {t('allAccounts')}
-                        </button>
-                        {gameAccounts.map((account) => (
-                          <button
-                            type="button"
-                            key={account.id}
-                            className="gh-chip"
-                            data-game={page}
-                            aria-pressed={currentAccount?.id === account.id}
-                            onClick={() => navigate({ account: account.id })}
-                          >
-                            <span className="gh-dot" aria-hidden="true" />
-                            <span className="min-w-0 max-w-[12rem] truncate">
-                              {activePlayer !== undefined
-                                ? accountLabel(t, account)
-                                : `${accountName(account)} · ${playerName(t, account.player)}`}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    contextAccount && (
-                      <p className="gh-muted @[420px]:hidden">{accountLabel(t, contextAccount)}</p>
-                    )
                   )}
                   {draws.length === 0 ? (
                     <section className="gh-empty" data-game={page}>
                       <span className="gh-empty-icon" aria-hidden="true">
-                        {page === 'overview' ? (
+                        {overview ? (
                           <OverviewIcon className="size-5" />
                         ) : (
                           <span className="size-2 rounded-full bg-tint" />
@@ -406,7 +397,7 @@ export function Panel({
                         )}
                       </div>
                     </section>
-                  ) : page === 'overview' ? (
+                  ) : overview ? (
                     <Overview
                       t={t}
                       draws={draws}
@@ -426,7 +417,7 @@ export function Panel({
               )}
             </div>
           </div>
-        </div>
+        </section>
       </div>
       {action !== null && (
         <Dialog
@@ -444,12 +435,13 @@ export function Panel({
             <AccountManager
               t={t}
               call={call}
-              game={page === 'overview' ? undefined : page}
-              accounts={playerAccounts}
-              initialPlayer={activePlayer}
+              game={overview ? undefined : page}
+              accounts={actionAccounts}
+              initialPlayer={actionPlayer}
               onAdded={onAccountAdded}
               onSave={(account) => {
                 rememberAccount(account)
+                setAvatarRevision((before) => before + 1)
                 loadArchive()
               }}
               onDelete={(id) => {
@@ -488,8 +480,8 @@ export function Panel({
               action={action}
               initialGame={transferGame}
               initialAccount={currentAccount?.id}
-              player={activePlayer}
-              accounts={playerAccounts}
+              player={actionPlayer}
+              accounts={actionAccounts}
               onImported={({ added, duplicates }) => {
                 setNotice({
                   label: 'import.done',

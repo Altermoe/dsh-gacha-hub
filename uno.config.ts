@@ -19,6 +19,7 @@ export default defineConfig({
     colors: {
       // Surfaces and text from the host alias palette.
       canvas: 'var(--dsw-alias-bg-base)',
+      navigation: 'var(--dsw-alias-bg-module-platform)',
       surface: 'var(--dsw-alias-bg-layer-1)',
       raised: 'var(--dsw-alias-bg-layer-2)',
       field: 'var(--dsw-alias-bg-layer-3)',
@@ -72,26 +73,30 @@ export default defineConfig({
     /* ---------- layout ---------- */
     'gh-panel':
       'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-base text-ink @container',
-    'gh-header':
-      'relative z-10 flex min-h-12 shrink-0 items-center gap-2 border-b border-line bg-canvas px-2 py-1.5',
     'gh-body':
       'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] @[600px]:grid-cols-[128px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)]',
     'gh-nav':
-      'flex shrink-0 gap-1 overflow-x-auto border-b border-line p-1.5 scrollbar-none @[600px]:w-[128px] @[600px]:flex-col @[600px]:overflow-visible @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
+      'flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-navigation p-1.5 scrollbar-none @[600px]:w-[128px] @[600px]:flex-col @[600px]:overflow-visible @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
     'gh-nav-item':
       'inline-flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full @[600px]:justify-start',
-    'gh-scroll': 'min-h-0 overflow-y-auto overscroll-contain',
+    'gh-main': 'flex min-h-0 min-w-0 flex-col bg-canvas @container',
+    'gh-header':
+      'flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-b-solid border-line px-2.5 py-2 @[420px]:flex-nowrap @[600px]:px-4',
+    'gh-scroll': 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
     'gh-layout': 'mx-auto w-full max-w-[880px] p-2.5 @[600px]:p-4',
     'gh-page': 'grid min-w-0 content-start gap-2.5',
 
     /* ---------- header identity ---------- */
+    'gh-header-selector': 'w-full min-w-0 @[420px]:w-auto @[420px]:max-w-[16rem] @[420px]:flex-1',
     'gh-player':
-      'inline-flex h-8 min-w-0 max-w-[11rem] select-none items-center gap-1.5 rounded-full px-2.5 text-base font-medium text-ink transition-colors @hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
-    'gh-context':
-      'h-6 min-w-0 max-w-[10rem] select-none items-center gap-1.5 overflow-hidden rounded-full bg-tint/10 px-2.5 text-xs font-medium text-ink',
+      'inline-flex h-12 select-none items-center gap-2 rounded-md border border-solid border-line px-2.5 text-base font-medium text-ink transition-colors @hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-account-identity': 'flex min-w-0 items-center gap-2',
+    'gh-selector-avatar':
+      'grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-tint/10 text-tint',
+    'gh-actions': 'ml-auto flex shrink-0 items-center gap-0.5',
     'gh-tool':
-      'inline-flex h-7 w-7 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-auto @[600px]:px-2',
-    'gh-tool-label': 'hidden whitespace-nowrap @[600px]:inline',
+      'inline-flex size-8 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[840px]:w-auto @[840px]:px-2',
+    'gh-tool-label': 'hidden whitespace-nowrap @[840px]:inline',
     'gh-dot': 'size-1.5 shrink-0 rounded-full bg-tint',
 
     /* ---------- buttons ---------- */
@@ -167,11 +172,12 @@ export default defineConfig({
     'gh-menu-label': 'px-2 pb-1 pt-1.5 text-2xs font-medium text-faint',
     'gh-menu-indicator': 'ml-auto size-3.5 text-accent',
     'gh-select-trigger':
-      'flex h-8 w-full min-w-0 select-none items-center justify-between gap-2 rounded-md border border-line bg-field px-2.5 text-left text-base text-ink transition-colors @hover:bg-hover focus:border-accent focus-visible:outline-none disabled:opacity-50 data-[placeholder]:text-faint',
+      'flex w-full min-w-0 select-none items-center justify-between gap-2 rounded-md border border-line bg-field text-left text-base text-ink transition-colors @hover:bg-hover focus:border-accent focus-visible:outline-none disabled:opacity-50 data-[placeholder]:text-faint',
     'gh-select-content':
       'gh-popover max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden p-1',
+    'gh-select-content-detailed': 'max-w-[var(--radix-select-content-available-width)]',
     'gh-select-item':
-      'relative flex h-8 cursor-pointer select-none items-center rounded-md pl-7 pr-2 text-base text-ink outline-none data-[highlighted]:bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
+      'relative flex cursor-pointer select-none items-center rounded-md pl-7 pr-2 text-base text-ink outline-none data-[highlighted]:bg-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40',
     'gh-select-indicator': 'absolute left-2 grid size-3.5 place-items-center text-accent',
     'gh-overlay': 'fixed inset-0 z-[1000] bg-mask',
     'gh-dialog':
@@ -204,6 +210,8 @@ export default defineConfig({
       'flex shrink-0 flex-col items-end gap-0.5 @[350px]:flex-row @[350px]:items-center',
     'gh-account-credential':
       'inline-flex min-h-7 max-w-[5.75rem] items-center justify-center gap-1 rounded-full bg-hover px-1.5 text-center text-xs font-medium leading-tight text-soft transition-colors @hover:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default data-[state=valid]:bg-success/10 data-[state=valid]:text-success data-[state=expired]:bg-danger/10 data-[state=expired]:text-danger data-[state=error]:text-danger data-[state=checking]:animate-pulse motion-reduce:animate-none @[350px]:max-w-none @[350px]:whitespace-nowrap',
+    'gh-account-reauth':
+      'inline-flex min-h-7 items-center justify-center gap-0.5 rounded-md px-1.5 text-center text-xs font-medium leading-tight text-accent transition-colors @hover:bg-hover data-[state=open]:bg-active disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 @[350px]:whitespace-nowrap',
     'gh-account-delete': '@hover:bg-danger/10 @hover:text-danger',
     'gh-account-confirm': 'col-span-full grid gap-1.5 border-t border-line pt-2.5 text-sm',
     'gh-account-add':

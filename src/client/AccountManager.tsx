@@ -1,14 +1,28 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react'
 import { profileNameLimit, type Account, type AccountId } from '../archive.js'
 import { GachaError, type AccountStatus, type HubCall, type HubEndpoints } from '../bridge.js'
-import type { LoginMethod } from '../login.js'
+import { loginMethods, type LoginMethod } from '../login.js'
 import { games, type Game } from '../preferences.js'
 import { AccountLogin, loginMethodLabels } from './AccountLogin.js'
 import { useRequest } from './bridge.js'
 import { accountName, errorLabel, pageName, type Translate } from './copy.js'
-import { CloseIcon, EditIcon, FullRefreshIcon, PlayerIcon, PlusIcon, TrashIcon } from './icons.js'
+import {
+  ChevronDownIcon,
+  CloseIcon,
+  EditIcon,
+  FullRefreshIcon,
+  PlusIcon,
+  TrashIcon,
+} from './icons.js'
+import { AccountAvatar } from './ui/AccountAvatar.js'
 import { Button, IconButton } from './ui/Button.js'
 import { Menu, MenuItem, MenuLabel } from './ui/Menu.js'
+
+type CredentialMethod = (typeof loginMethods)[number]
+type LoginFlow =
+  | { method: LoginMethod; target?: undefined }
+  | { method: CredentialMethod; target: Account }
+type CredentialCheck = { status: AccountStatus | undefined; error: unknown }
 
 export function AccountManager({
   t,
@@ -25,18 +39,23 @@ export function AccountManager({
   game: Game | undefined
   accounts: readonly Account[]
   initialPlayer: string | undefined
-  onAdded: (account: Account) => void
+  onAdded: (account: Account, updated?: boolean) => void
   onSave: (account: Account) => void
   onDelete: (id: AccountId) => void
 }) {
-  const [method, setMethod] = useState<LoginMethod>()
+  const [flow, setFlow] = useState<LoginFlow>()
   const [methods, setMethods] = useState<readonly LoginMethod[]>()
   const [loginError, setLoginError] = useState<unknown>()
   const [checked, setChecked] = useState<HubEndpoints['account-status']['output']>({})
   const [statusError, setStatusError] = useState<unknown>()
+  const [manualChecks, setManualChecks] = useState<Partial<Record<AccountId, CredentialCheck>>>({})
+  const [checkRevision, setCheckRevision] = useState(0)
+  const [reauthenticatedUid, setReauthenticatedUid] = useState<string>()
   const [deletedUid, setDeletedUid] = useState<string>()
+  const [returnFocus, setReturnFocus] = useState<AccountId | 'add'>()
   const addButton = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef(false)
+  const accountButton = useRef<HTMLButtonElement>(null)
+  const reauthMethods = loginMethods.filter((method) => methods?.includes(method))
   const groups = (game === undefined ? games : [game])
     .map((game) => ({ game, accounts: accounts.filter((account) => account.game === game) }))
     .filter(({ accounts }) => accounts.length > 0)
@@ -58,7 +77,7 @@ export function AccountManager({
       },
     )
     return () => controller.abort()
-  }, [call])
+  }, [call, checkRevision])
 
   useEffect(() => {
     if (!accountIds) return
@@ -75,27 +94,43 @@ export function AccountManager({
       },
     )
     return () => controller.abort()
-  }, [accountIds, call])
+  }, [accountIds, call, checkRevision])
 
   useEffect(() => {
-    if (method === undefined && returnFocus.current) {
-      addButton.current?.focus()
-      returnFocus.current = false
+    if (!flow && returnFocus) {
+      const button =
+        (returnFocus === 'add' ? addButton.current : accountButton.current) ?? addButton.current
+      button?.focus()
     }
-  }, [method])
+  }, [flow, returnFocus])
 
-  if (method !== undefined) {
+  const onReauthenticated = useCallback(
+    (account: Account) => {
+      onSave(account)
+      setReturnFocus(account.id)
+      setChecked({})
+      setStatusError(undefined)
+      setManualChecks({})
+      setCheckRevision((revision) => revision + 1)
+      setReauthenticatedUid(account.uid)
+      setFlow(undefined)
+    },
+    [onSave],
+  )
+
+  if (flow) {
     return (
       <AccountLogin
         t={t}
         call={call}
-        game={game}
-        method={method}
+        game={flow.target?.game ?? game}
+        method={flow.method}
+        target={flow.target}
         initialPlayer={initialPlayer}
-        onAdded={onAdded}
+        onAdded={flow.target ? onReauthenticated : onAdded}
         onBack={() => {
-          returnFocus.current = true
-          setMethod(undefined)
+          setReturnFocus(flow.target?.id ?? 'add')
+          setFlow(undefined)
         }}
       />
     )
@@ -116,8 +151,18 @@ export function AccountManager({
                 t={t}
                 account={account}
                 call={call}
-                status={checked[account.id]}
-                statusError={statusError}
+                check={
+                  manualChecks[account.id] ?? { status: checked[account.id], error: statusError }
+                }
+                onCheck={(result) =>
+                  setManualChecks((before) => ({ ...before, [account.id]: result }))
+                }
+                reauthMethods={reauthMethods}
+                returnFocusRef={returnFocus === account.id ? accountButton : undefined}
+                onReauth={(method) => {
+                  setReauthenticatedUid(undefined)
+                  setFlow({ method, target: account })
+                }}
                 onSave={onSave}
                 onDelete={() => {
                   setDeletedUid(account.uid)
@@ -140,13 +185,15 @@ export function AccountManager({
       >
         <MenuLabel>{t('account.add.methods')}</MenuLabel>
         {methods?.includes('shared') && (
-          <MenuItem onSelect={() => setMethod('shared')}>{t(loginMethodLabels.shared)}</MenuItem>
+          <MenuItem onSelect={() => setFlow({ method: 'shared' })}>
+            {t(loginMethodLabels.shared)}
+          </MenuItem>
         )}
         {(['cookie', 'qr', 'sms'] as const).map((choice) => (
           <MenuItem
             key={choice}
             disabled={!methods?.includes(choice)}
-            onSelect={() => setMethod(choice)}
+            onSelect={() => setFlow({ method: choice })}
           >
             {t(loginMethodLabels[choice])}
           </MenuItem>
@@ -159,6 +206,11 @@ export function AccountManager({
           {errorLabel(t, loginError)}
         </p>
       )}
+      {reauthenticatedUid && (
+        <p className="gh-note" role="status">
+          {t('account.reauth.saved', { uid: reauthenticatedUid })}
+        </p>
+      )}
       <p className="sr-only" role="status">
         {deletedUid && t('account.deleted', { uid: deletedUid })}
       </p>
@@ -166,12 +218,15 @@ export function AccountManager({
   )
 }
 
-function AccountCard({
+export function AccountCard({
   t,
   account,
   call,
-  status,
-  statusError,
+  check,
+  onCheck,
+  reauthMethods,
+  returnFocusRef,
+  onReauth,
   onSave,
   onDelete,
   focusList,
@@ -179,8 +234,11 @@ function AccountCard({
   t: Translate
   account: Account
   call: HubCall
-  status: AccountStatus | undefined
-  statusError: unknown
+  check: CredentialCheck
+  onCheck: (check: CredentialCheck) => void
+  reauthMethods: readonly CredentialMethod[]
+  returnFocusRef?: Ref<HTMLButtonElement> | undefined
+  onReauth: (method: CredentialMethod) => void
   onSave: (account: Account) => void
   onDelete: () => void
   focusList: () => void
@@ -192,9 +250,7 @@ function AccountCard({
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<unknown>()
   const [refreshing, setRefreshing] = useState(false)
-  const [rechecked, setRechecked] = useState<AccountStatus>()
-  const [checkError, setCheckError] = useState<unknown>()
-  const [failedAvatar, setFailedAvatar] = useState<string>()
+  const [avatarAttempt, setAvatarAttempt] = useState(0)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>()
@@ -206,8 +262,7 @@ function AccountCard({
   const startCheck = useRequest()
   const startWrite = useRequest()
   const editing = draft !== undefined
-  const currentStatus = rechecked ?? status
-  const credentialError = checkError ?? (rechecked ? undefined : statusError)
+  const { status: currentStatus, error: credentialError } = check
   const state = refreshing
     ? 'checking'
     : credentialError !== undefined
@@ -215,6 +270,7 @@ function AccountCard({
       : (currentStatus?.state ?? 'checking')
   const statusText = t(`account.status.${state}`)
   const avatar = currentStatus?.avatarUrl
+  const canReauth = state !== 'checking' && state !== 'valid' && reauthMethods.length > 0
 
   useEffect(() => {
     if (editing) {
@@ -268,15 +324,14 @@ function AccountCard({
     if (state === 'checking') return
     const signal = startCheck()
     setRefreshing(true)
-    setCheckError(undefined)
     try {
       const statuses = await call('account-status', { ids: [account.id] }, signal)
       if (!signal.aborted) {
-        setRechecked(statuses[account.id] ?? { state: 'error' })
-        setFailedAvatar(undefined)
+        onCheck({ status: statuses[account.id] ?? { state: 'error' }, error: undefined })
+        setAvatarAttempt((before) => before + 1)
       }
     } catch (error) {
-      if (!signal.aborted) setCheckError(error)
+      if (!signal.aborted) onCheck({ status: currentStatus, error })
     } finally {
       if (!signal.aborted) setRefreshing(false)
     }
@@ -304,19 +359,12 @@ function AccountCard({
 
   return (
     <article className="gh-account-card" aria-labelledby={uidLabel}>
-      <span className="gh-account-avatar" aria-hidden="true">
-        {avatar && avatar !== failedAvatar ? (
-          <img
-            src={avatar}
-            className="size-full object-cover"
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setFailedAvatar(avatar)}
-          />
-        ) : (
-          <PlayerIcon className="size-5" />
-        )}
-      </span>
+      <AccountAvatar
+        url={avatar}
+        className="gh-account-avatar"
+        iconClassName="size-5"
+        attempt={avatarAttempt}
+      />
       <div className="min-w-0">
         {editing ? (
           <form
@@ -370,22 +418,48 @@ function AccountCard({
         </p>
       </div>
       <div className="gh-account-actions">
-        <button
-          type="button"
-          className="gh-account-credential"
-          data-state={state}
-          aria-label={t('account.status.refresh', { status: statusText })}
-          aria-disabled={state === 'checking'}
-          title={
-            credentialError === undefined
-              ? t('account.status.refresh', { status: statusText })
-              : errorLabel(t, credentialError)
-          }
-          onClick={() => void recheck()}
-        >
-          <span role="status">{statusText}</span>
-          <FullRefreshIcon className="size-3.5" />
-        </button>
+        <div className="grid justify-items-end gap-0.5">
+          <button
+            ref={canReauth ? undefined : returnFocusRef}
+            type="button"
+            className="gh-account-credential"
+            data-state={state}
+            aria-label={t('account.status.refresh', { status: statusText })}
+            aria-disabled={state === 'checking'}
+            title={
+              credentialError === undefined
+                ? t('account.status.refresh', { status: statusText })
+                : errorLabel(t, credentialError)
+            }
+            onClick={() => void recheck()}
+          >
+            <span role="status">{statusText}</span>
+            <FullRefreshIcon className="size-3.5" />
+          </button>
+          {canReauth && (
+            <Menu
+              align="end"
+              trigger={
+                <button
+                  ref={returnFocusRef}
+                  type="button"
+                  className="gh-account-reauth"
+                  disabled={confirming}
+                >
+                  {t('account.reauth')}
+                  <ChevronDownIcon className="size-3 shrink-0" />
+                </button>
+              }
+            >
+              <MenuLabel>{t('account.reauth.methods')}</MenuLabel>
+              {reauthMethods.map((method) => (
+                <MenuItem key={method} onSelect={() => onReauth(method)}>
+                  {t(loginMethodLabels[method])}
+                </MenuItem>
+              ))}
+            </Menu>
+          )}
+        </div>
         <IconButton
           ref={deleteButton}
           label={t('account.delete')}

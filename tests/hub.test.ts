@@ -6,7 +6,8 @@ import { connectHub } from '../src/client/bridge.js'
 import { dictionaries } from '../src/client/copy.js'
 import { getActionGame, getDraws, summarizeOverview } from '../src/client/view.js'
 import { createArchiveStore } from '../src/host/archive-store.js'
-import { createHubHandler } from '../src/host/hub.js'
+import { createHubHandler, type OnlineSession } from '../src/host/hub.js'
+import { createLoginHandler } from '../src/host/login.js'
 import { readUigf } from '../src/host/uigf.js'
 import { games } from '../src/preferences.js'
 
@@ -35,7 +36,7 @@ const mixed = JSON.stringify({
   fixtureExtra: 'discard-me',
 })
 
-function fixture(initial: readonly Account[] = []) {
+function fixture(initial: readonly Account[] = [], session?: OnlineSession) {
   const data = new Map<AccountId, Account>(initial.map((account) => [account.id, account]))
   const store = createArchiveStore({
     entries: () => data.entries(),
@@ -50,7 +51,7 @@ function fixture(initial: readonly Account[] = []) {
       return data.delete(key)
     },
   })
-  const handler = createHubHandler(Promise.resolve(store), signal)
+  const handler = createHubHandler(Promise.resolve(store), signal, () => session)
   const call = connectHub({
     call: (_channel, endpoint, payload, transport = signal) =>
       handler(endpoint, payload, transport, { principal: { kind: 'owner' } }),
@@ -237,21 +238,80 @@ test('keeps login capabilities and requests behind the owner RPC gate', async ()
   assert.deepEqual(await call('archive', null), [])
 })
 
+test('looks up avatars once per linked publisher account without validating credentials', async () => {
+  const key = 'gacha-hub/miyoushe-10'
+  const unarchivedId = accountId('genshin', alt)
+  const avatar = 'https://bbs-static.miyoushe.com/avatar/fixture.png'
+  const lookups: string[] = []
+  const login = createLoginHandler(
+    Promise.resolve(undefined),
+    signal,
+    {
+      listRecords: async () => [{ key, kind: 'grant' }],
+      readRecord: async () => ({
+        kind: 'grant',
+        payload: {
+          publisher: 'miyoushe',
+          session: { aid: '10', mid: 'fixture-mid', stoken: 'fixture-token' },
+          roles: [
+            ['genshin', uid, 'cn_gf01'],
+            ['star-rail', uid, 'prod_gf_cn'],
+            ['genshin', alt, 'cn_gf01'],
+          ].map(([game, uid, region]) => ({ game, uid, region, regionName: '', nickname: '' })),
+        },
+      }),
+      modifyRecord: async () => assert.fail('Avatar lookup wrote credentials'),
+    },
+    async (aid) => {
+      lookups.push(aid)
+      return avatar
+    },
+  )
+  const { call, handler } = fixture([], { login, signal })
+  for (const game of games) {
+    await call('import', { game, contents: mixed, selection: [{ uid, player: '' }] })
+  }
+  const request = { ids: [genshinId, railId, unarchivedId, genshinId] }
+  const denied = await handler('account-avatars', request, signal, {
+    principal: { kind: 'remote' },
+  })
+  assert.equal(denied.ok, false)
+  assert.deepEqual(lookups, [])
+  assert.deepEqual(await call('account-avatars', request), {
+    [genshinId]: avatar,
+    [railId]: avatar,
+  })
+  assert.deepEqual(lookups, ['10'])
+  assert.deepEqual(await fixture().call('account-avatars', request), {})
+})
+
 test('reports when an already-loaded Host does not recognize a new endpoint', async () => {
   const { handler } = fixture()
-  const addedEndpoints = ['login-methods', 'account-status', 'delete-account']
+  const addedEndpoints = ['login-methods', 'account-avatars', 'account-status', 'delete-account']
   const call = connectHub({
     call: (_channel, endpoint, payload, transport = signal) =>
-      handler(addedEndpoints.includes(endpoint) ? 'unknown' : endpoint, payload, transport, {
-        principal: { kind: 'owner' },
-      }),
+      handler(
+        addedEndpoints.includes(endpoint) ||
+          (endpoint === 'login' && (payload as { action: string }).action === 'reauth')
+          ? 'unknown'
+          : endpoint,
+        payload,
+        transport,
+        { principal: { kind: 'owner' } },
+      ),
   })
   assert.deepEqual(await call('archive', null), [])
   await assert.rejects(call('login-methods', null), { code: 'login-host-outdated' })
+  await assert.rejects(call('account-avatars', { ids: [genshinId] }), {
+    code: 'login-host-outdated',
+  })
   await assert.rejects(call('account-status', { ids: [genshinId] }), {
     code: 'login-host-outdated',
   })
   await assert.rejects(call('delete-account', { id: genshinId }), { code: 'login-host-outdated' })
+  await assert.rejects(call('login', { action: 'reauth', method: 'qr', target: genshinId }), {
+    code: 'login-host-outdated',
+  })
   await assert.rejects(call('export', { game: 'genshin', ids: [] }), { code: 'invalid-request' })
 })
 
