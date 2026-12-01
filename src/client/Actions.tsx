@@ -424,10 +424,11 @@ export function AccountManager({
 
   return (
     <div className="gh-account-list">
-      <div className="gh-toolbar">
+      <div className="gh-account-toolbar">
         <Menu
+          align="end"
           trigger={
-            <Button ref={addButton} variant="primary">
+            <Button ref={addButton} className="justify-self-end" variant="primary">
               {t('account.add')}
               <ChevronDownIcon className="size-3 shrink-0" />
             </Button>
@@ -444,20 +445,25 @@ export function AccountManager({
             </MenuItem>
           ))}
         </Menu>
+        {methods?.length === 0 && <p className="gh-note">{t('error.login-unavailable')}</p>}
+        {error !== undefined && (
+          <p className="text-sm text-danger" role="alert">
+            {errorLabel(t, error)}
+          </p>
+        )}
       </div>
-      {methods?.length === 0 && <p className="gh-muted">{t('error.login-unavailable')}</p>}
-      {error !== undefined && (
-        <p className="text-sm text-danger" role="alert">
-          {errorLabel(t, error)}
-        </p>
-      )}
-      {groups.length === 0 && <p className="gh-muted">{t('account.none')}</p>}
+      {groups.length === 0 && <p className="gh-muted py-6 text-center">{t('account.none')}</p>}
       {groups.map(({ game, accounts }) => (
-        <section key={game} className="grid gap-1.5" data-game={game}>
-          <h3 className="text-sm font-semibold text-soft">{pageName(t, game)}</h3>
-          {accounts.map((account) => (
-            <AccountForm key={account.id} t={t} account={account} call={call} onSave={onSave} />
-          ))}
+        <section key={game} className="gh-account-group" data-game={game}>
+          <h3 className="gh-account-game">
+            <span className="gh-dot" aria-hidden="true" />
+            {pageName(t, game)}
+          </h3>
+          <div className="gh-account-rows">
+            {accounts.map((account) => (
+              <AccountForm key={account.id} t={t} account={account} call={call} onSave={onSave} />
+            ))}
+          </div>
         </section>
       ))}
     </div>
@@ -475,6 +481,7 @@ function AccountForm({
   call: HubCall
   onSave: (account: Account) => void
 }) {
+  const uidLabel = useId()
   const [alias, setAlias] = useState(account.alias)
   const [player, setPlayer] = useState(account.player)
   const [busy, setBusy] = useState(false)
@@ -504,40 +511,38 @@ function AccountForm({
   return (
     <form
       className="gh-account-form"
+      aria-labelledby={uidLabel}
       onSubmit={(event) => {
         event.preventDefault()
         void save()
       }}
     >
-      <p className="w-full text-xs font-medium text-soft">
+      <h4 id={uidLabel} className="text-base font-semibold text-ink tabular-nums">
         {t('account.uid', { uid: account.uid })}
-      </p>
-      <TextField
-        className="min-w-[8rem] flex-1"
-        label={t('account.aliasHint')}
-        value={alias}
-        maxLength={profileNameLimit}
-        placeholder={account.uid}
-        disabled={busy}
-        onChange={setAlias}
-      />
-      <TextField
-        className="min-w-[7rem] flex-1"
-        label={t('player')}
-        value={player}
-        maxLength={profileNameLimit}
-        placeholder={playerName(t, defaultPlayer)}
-        disabled={busy}
-        onChange={setPlayer}
-      />
-      <Button type="submit" disabled={!changed || busy}>
-        {t('account.save')}
-      </Button>
+      </h4>
+      <div className="gh-account-fields">
+        <TextField
+          label={t('account.aliasHint')}
+          value={alias}
+          maxLength={profileNameLimit}
+          placeholder={account.uid}
+          disabled={busy}
+          onChange={setAlias}
+        />
+        <TextField
+          label={t('player')}
+          value={player}
+          maxLength={profileNameLimit}
+          placeholder={playerName(t, defaultPlayer)}
+          disabled={busy}
+          onChange={setPlayer}
+        />
+        <Button className="gh-account-save" type="submit" disabled={!changed || busy}>
+          {t('account.save')}
+        </Button>
+      </div>
       {status && (
-        <p
-          role="status"
-          className={status.error ? 'w-full text-sm text-danger' : 'gh-muted w-full'}
-        >
+        <p role="status" className={status.error ? 'text-sm text-danger' : 'gh-muted'}>
           {status.text}
         </p>
       )}

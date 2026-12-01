@@ -55,8 +55,9 @@ test('the empty account manager still exposes its login methods menu', () => {
 })
 
 test('each game account manager lists its own accounts, while overview lists both games', () => {
-  const t: Translate = (label) => dictionaries.zh[label]
-  const accounts = games.map((game, index): Account => {
+  const t: Translate = (label, params) =>
+    dictionaries.zh[label].replace('{uid}', String(params?.uid ?? ''))
+  const accounts = [...games, games[0]].map((game, index): Account => {
     const uid = String(100000001 + index)
     return {
       id: accountId(game, uid),
@@ -81,9 +82,22 @@ test('each game account manager lists its own accounts, while overview lists bot
         onSave: () => assert.fail(),
       }),
     )
-    for (const account of accounts) {
-      assert.equal(html.includes(`data-game="${account.game}"`), !game || game === account.game)
+    for (const candidate of games) {
+      assert.equal(html.includes(`data-game="${candidate}"`), !game || game === candidate)
     }
+    const visibleAccounts = (game ? [game] : games).flatMap((candidate) =>
+      accounts.filter((account) => account.game === candidate),
+    )
+    const formHeadings = Array.from(
+      html.matchAll(
+        /<form\b[^>]*aria-labelledby="([^"]+)"[^>]*><h4\b[^>]*id="\1"[^>]*>([^<]+)<\/h4>/g,
+      ),
+      (match) => match[2],
+    )
+    assert.deepEqual(
+      formHeadings,
+      visibleAccounts.map(({ uid }) => t('account.uid', { uid })),
+    )
     assert.ok(html.includes(t('account.add')))
   }
 })

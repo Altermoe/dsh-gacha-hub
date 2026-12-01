@@ -93,7 +93,7 @@
     "empty.reset": "Show all games",
     "export.empty": "No records to export",
     "history.limited": "Showing the latest {shown} of {total}",
-    "account.aliasHint": "Alias (blank uses the default)",
+    "account.aliasHint": "Alias (UID if blank)",
     "config.limitHint": "Enter a whole number from {min} to {max}.",
     "account.save": "Save account",
     "archive.loading": "Loading draw history…",

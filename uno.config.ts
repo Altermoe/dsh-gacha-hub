@@ -188,8 +188,15 @@ export default defineConfig({
     'gh-choice':
       'flex min-w-0 items-start gap-2.5 rounded-md border-[0.5px] border-line-strong bg-surface p-2.5 text-sm transition-colors @hover:bg-hover data-[state=on]:border-accent/40 data-[state=on]:bg-accent/5',
     'gh-choice-text': 'grid min-w-0 gap-0.5',
-    'gh-account-list': 'grid gap-3',
-    'gh-account-form': 'flex flex-wrap items-end gap-2 rounded-md border border-line p-2',
+    'gh-account-list': 'grid gap-4 @container',
+    'gh-account-toolbar': 'grid gap-2 border-b border-b-solid border-line pb-3 pt-1.5',
+    'gh-account-group': 'grid gap-2',
+    'gh-account-game': 'flex items-center gap-2 text-md font-semibold text-ink',
+    'gh-account-rows': 'divide-y divide-line rounded-lg border border-solid border-line bg-surface',
+    'gh-account-form': 'grid gap-2.5 p-3',
+    'gh-account-fields':
+      'grid min-w-0 items-end gap-x-3 gap-y-2.5 @[320px]:grid-cols-2 @[400px]:grid-cols-[repeat(2,minmax(0,1fr))_auto]',
+    'gh-account-save': 'col-span-full justify-self-end @[400px]:col-span-1',
     'gh-toolbar': 'flex flex-wrap gap-1.5',
   },
 })

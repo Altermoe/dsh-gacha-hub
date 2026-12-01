@@ -93,7 +93,7 @@
     "empty.reset": "显示所有游戏",
     "export.empty": "没有可导出的记录",
     "history.limited": "显示最近 {shown} / 共 {total} 条",
-    "account.aliasHint": "别名（留空则使用默认名）",
+    "account.aliasHint": "别名（留空用 UID）",
     "config.limitHint": "请输入 {min}–{max} 的整数。",
     "account.save": "保存账号",
     "archive.loading": "正在读取抽卡记录…",

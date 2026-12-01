@@ -119,7 +119,7 @@ export function AccountLogin({
       className="gh-dialog-stack"
       aria-label={t(loginMethodLabels[method])}
     >
-      <div className="gh-toolbar items-center justify-between">
+      <div className="gh-toolbar items-center justify-between gap-x-3 gap-y-2 border-b border-b-solid border-line pb-3">
         <h3 className="text-base font-medium">{t(loginMethodLabels[method])}</h3>
         <Button variant="ghost" onClick={onBack}>
           {t('account.login.back')}
