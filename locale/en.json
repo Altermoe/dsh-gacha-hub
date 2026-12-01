@@ -46,6 +46,7 @@
     "user.filter": "Filter by user",
     "user.all": "All users",
     "user.unassigned": "Unassigned",
+    "user.unassignedAccounts": "Unassigned accounts",
     "user.add": "Add user",
     "user.name": "User name",
     "user.rename": "Rename user",

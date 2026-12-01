@@ -78,8 +78,18 @@ test('the overview can filter by a user with no accounts or by unassigned accoun
     accounts: [unassigned],
   })
   assert.deepEqual(getPlayerScope(allAccounts, null, users), {
-    players: available,
-    player: null,
+    players: ['', 'AAA', 'BBB'],
+    player: undefined,
+    accounts: allAccounts,
+  })
+  assert.deepEqual(getPlayerScope(allAccounts, 'BBB', users.slice(0, 2)), {
+    players: ['', 'AAA'],
+    player: undefined,
+    accounts: allAccounts,
+  })
+  assert.deepEqual(getPlayerScope([], undefined, users.slice(0, 1)), {
+    players: [''],
+    player: undefined,
     accounts: [],
   })
 

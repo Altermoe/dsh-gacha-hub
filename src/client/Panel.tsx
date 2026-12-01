@@ -194,8 +194,17 @@ export function Panel({
     player: activePlayer,
     accounts: playerAccounts,
   } = getPlayerScope(accounts, view.player, users)
+  if (archive && view.player === null && activePlayer === undefined) {
+    setView({ ...view, player: undefined })
+  }
+
+  const unassignedAccountsLabel = t('user.unassignedAccounts')
   const userFilterLabel =
-    activePlayer === undefined ? t('user.all') : playerName(t, activePlayer, users)
+    activePlayer === undefined
+      ? t('user.all')
+      : activePlayer === null
+        ? unassignedAccountsLabel
+        : playerName(t, activePlayer, users)
   const gameAccounts = accounts.filter((account) => account.game === page)
   const currentAccount =
     gameAccounts.find(({ id }) => id === view.account) ??
@@ -335,7 +344,7 @@ export function Panel({
                       const value = playerOptionValue(player)
                       return (
                         <MenuRadioItem key={value} value={value}>
-                          {playerName(t, player, users)}
+                          {player === null ? unassignedAccountsLabel : playerName(t, player, users)}
                         </MenuRadioItem>
                       )
                     })}

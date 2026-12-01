@@ -46,6 +46,7 @@
     "user.filter": "按用户筛选",
     "user.all": "全部用户",
     "user.unassigned": "未归属",
+    "user.unassignedAccounts": "未归属账户",
     "user.add": "添加用户",
     "user.name": "用户名称",
     "user.rename": "重命名用户",

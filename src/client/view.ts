@@ -8,9 +8,10 @@ export function getPlayerScope(
   selectedPlayer: PlayerId | undefined,
   users?: readonly UserProfile[],
 ) {
-  const players: readonly PlayerId[] = users
-    ? [...users.map(({ id }) => id), null]
+  const players: PlayerId[] = users
+    ? users.map(({ id }) => id)
     : [...new Set(accounts.map(({ player }) => player))]
+  if (users && accounts.some(({ player }) => player === null)) players.push(null)
   const player =
     selectedPlayer !== undefined && players.includes(selectedPlayer) ? selectedPlayer : undefined
   return {
