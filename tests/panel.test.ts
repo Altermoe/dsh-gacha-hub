@@ -136,7 +136,7 @@ test('diagnostic rows show correlations, timing, outcomes and interface status c
   }
 })
 
-test('the game account selector displays one identity with avatar, alias and full UID', () => {
+test('the game account selector displays one identity with an avatar slot, alias and full UID', () => {
   const t: Translate = (key, params) =>
     dictionaries.zh[key].replace('{uid}', String(params?.uid ?? ''))
   const game = 'genshin'
@@ -153,7 +153,7 @@ test('the game account selector displays one identity with avatar, alias and ful
         game,
         accounts,
         account,
-        avatars: { [primary.id]: avatar },
+        avatars: { [primary.id]: { url: avatar, revision: 1 } },
         onChange: () => assert.fail(),
       }),
     )
@@ -162,7 +162,7 @@ test('the game account selector displays one identity with avatar, alias and ful
     assert.equal(html.match(/role="combobox"/g)?.length, 1)
     assert.ok(html.includes(primary.alias))
     assert.ok(html.includes(t('account.uid', { uid: primary.uid })))
-    assert.match(html, /<img\b[^>]*src="https:\/\/example\.com\/avatar\.png"/)
+    assert.match(html, /gh-selector-avatar[^>]*><svg\b/)
     assert.doesNotMatch(html, new RegExp(secondary.uid))
   }
   assert.ok(render([primary, secondary]).includes(t('allAccounts')))
@@ -303,11 +303,13 @@ test('the empty account manager still exposes its login methods menu', () => {
       t,
       call,
       accounts: [],
+      avatars: {},
       game: undefined,
       initialPlayer: undefined,
       onAdded: () => assert.fail(),
       onSave: () => assert.fail(),
       onDelete: () => assert.fail(),
+      onRefreshInfo: async () => assert.fail(),
     }),
   )
   const trigger = html.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>.*?<\/button>/)?.[0]
@@ -339,11 +341,13 @@ test('account manager shows scoped read-only aliases, UIDs and card actions befo
         t,
         call,
         accounts,
+        avatars: {},
         game,
         initialPlayer: undefined,
         onAdded: () => assert.fail(),
         onSave: () => assert.fail(),
         onDelete: () => assert.fail(),
+        onRefreshInfo: async () => assert.fail(),
       }),
     )
     for (const candidate of games) {

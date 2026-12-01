@@ -56,3 +56,18 @@ test('reads the publisher avatar without credentials and accepts only trusted HT
   }
   await assert.rejects(service.getAvatar(session.aid), { kind: 'invalid-response' })
 })
+
+test('distinguishes confirmed avatar absence from an incomplete or invalid response', async () => {
+  const avatars = [null, '', undefined, 'unknown', 1, null]
+  const service = createMihoyoService({
+    async fetch() {
+      return response({ user_info: { uid: session.aid, avatar_url: avatars.shift() } })
+    },
+  })
+  assert.equal(await service.lookupAvatar(session.aid), null)
+  assert.equal(await service.lookupAvatar(session.aid), null)
+  for (let attempt = 0; attempt < 3; attempt++) {
+    assert.equal(await service.lookupAvatar(session.aid), undefined)
+  }
+  assert.equal(await service.getAvatar(session.aid), undefined)
+})

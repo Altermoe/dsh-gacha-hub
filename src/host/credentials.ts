@@ -80,7 +80,7 @@ export async function storedGrants(credentials: HostCredentials, signal: AbortSi
 }
 
 type DiscoverRoles = NonNullable<LoginProvider['listRoles']>
-type ReadAvatar = (aid: string, signal: AbortSignal) => Promise<string | undefined>
+type ReadAvatar = (aid: string, signal: AbortSignal) => Promise<string | null | undefined>
 
 function matchingGrants(grants: readonly PublisherGrant[], id: AccountId) {
   return grants.filter(({ publisher, roles }) =>
@@ -95,22 +95,26 @@ export async function accountAvatars(
   credentials: HostCredentials,
   readAvatar: ReadAvatar,
   signal: AbortSignal,
-): Promise<Partial<Record<AccountId, string>>> {
+  includeMissing = false,
+): Promise<Partial<Record<AccountId, string | null>>> {
   if (!ids.length) return {}
   const grants = await storedGrants(credentials, signal)
   const lookups = new Map<PublisherGrant, ReturnType<ReadAvatar>>()
-  const avatars: Partial<Record<AccountId, string>> = {}
+  const avatars: Partial<Record<AccountId, string | null>> = {}
   await Promise.all(
     Array.from(new Set(ids), async (id) => {
       const [grant, conflicting] = matchingGrants(grants, id)
-      if (!grant || conflicting) return
+      if (!grant || conflicting) {
+        if (includeMissing) avatars[id] = null
+        return
+      }
       let lookup = lookups.get(grant)
       if (!lookup) {
         lookup = readAvatar(grant.session.aid, signal).catch(() => undefined)
         lookups.set(grant, lookup)
       }
       const url = await lookup
-      if (url) avatars[id] = url
+      if (url || (includeMissing && url === null)) avatars[id] = url
     }),
   )
   signal.throwIfAborted()
@@ -152,12 +156,12 @@ function describeRequestError(error: unknown): AccountStatus['requestError'] {
 async function checkGrant(
   { session }: PublisherGrant,
   discover: DiscoverRoles,
-  readAvatar: ReadAvatar,
+  readAvatar: ReadAvatar | undefined,
   signal: AbortSignal,
 ) {
   const [roles, avatarUrl] = await Promise.all([
     checkGrantRoles(session, discover, signal),
-    readAvatar(session.aid, signal).catch(() => undefined),
+    readAvatar?.(session.aid, signal).catch(() => undefined),
   ])
   signal.throwIfAborted()
   return { roles, avatarUrl }
@@ -167,7 +171,7 @@ export async function accountStatuses(
   ids: readonly AccountId[],
   credentials: HostCredentials,
   discover: DiscoverRoles,
-  readAvatar: ReadAvatar,
+  readAvatar: ReadAvatar | undefined,
   signal: AbortSignal,
 ): Promise<Partial<Record<AccountId, AccountStatus>>> {
   if (!ids.length) return {}

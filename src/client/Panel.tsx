@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,7 +10,7 @@ import {
   type MouseEventHandler,
 } from 'react'
 import type { Account, AccountId } from '../archive.js'
-import { GachaError, type HubCall, type HubEndpoints, type RefreshMode } from '../bridge.js'
+import { GachaError, type HubCall, type RefreshMode } from '../bridge.js'
 import {
   defaultHistoryLimit,
   defaultPage,
@@ -19,6 +20,7 @@ import {
   type Page,
 } from '../preferences.js'
 import { AccountManager } from './AccountManager.js'
+import { createAccountInfo } from './account-info.js'
 import { TransferPanel } from './Actions.js'
 import {
   errorLabel,
@@ -62,6 +64,8 @@ type Action = keyof typeof actionTitles
 
 const noSubscription = () => () => {}
 const noSnapshot = () => undefined
+const emptyAvatars = {}
+const noAvatars = () => emptyAvatars
 
 interface ConfigRef<T> {
   getSnapshot: () => T | undefined
@@ -102,8 +106,8 @@ export function Panel({
   const historyLimit = usePreference(config?.historyLimit, defaultHistoryLimit)
   const [archive, setArchive] = useState<readonly Account[]>()
   const [archiveError, setArchiveError] = useState<unknown>()
-  const [avatars, setAvatars] = useState<HubEndpoints['account-avatars']['output']>({})
-  const [avatarRevision, setAvatarRevision] = useState(0)
+  const accountInfo = useMemo(() => createAccountInfo(call), [call])
+  const avatars = useSyncExternalStore(accountInfo.subscribe, accountInfo.getSnapshot, noAvatars)
   const [view, setView] = useState<View>({})
   const [showDiagnostics, setShowDiagnostics] = useState(false)
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
@@ -190,22 +194,14 @@ export function Panel({
   const transferGame = getActionGame(page, scopedGames)
   const heading = overview ? t('overviewTitle') : pageName(t, page)
   const headingId = useId()
-  const avatarIds = gameAccounts.map(({ id }) => id).join(',')
+  const avatarIds = (action === 'accounts' ? actionAccounts : gameAccounts)
+    .map(({ id }) => id)
+    .join(',')
 
   useEffect(() => {
     if (!avatarIds) return
-    const controller = new AbortController()
-    const ids = avatarIds.split(',') as AccountId[]
-    void call('account-avatars', { ids }, controller.signal).then(
-      (result) => {
-        if (!controller.signal.aborted) setAvatars(result)
-      },
-      () => {
-        if (!controller.signal.aborted) setAvatars({})
-      },
-    )
-    return () => controller.abort()
-  }, [avatarIds, avatarRevision, call])
+    void accountInfo.load(avatarIds.split(',') as AccountId[])
+  }, [accountInfo, avatarIds])
 
   function navigate(update: View) {
     setView((before) => ({ ...before, ...update }))
@@ -243,11 +239,11 @@ export function Panel({
       rememberAccount(account)
       setView({ page: account.game, player: account.player, account: account.id })
       setNotice({ label: updated ? 'account.login.updated' : 'account.login.saved', params: {} })
-      setAvatarRevision((before) => before + 1)
+      void accountInfo.refresh(account.id).catch(() => {})
       setAction(null)
       loadArchive()
     },
-    [loadArchive, rememberAccount],
+    [accountInfo, loadArchive, rememberAccount],
   )
 
   const refreshing = action === 'incremental' || action === 'full'
@@ -319,7 +315,6 @@ export function Panel({
                 accounts={gameAccounts}
                 account={currentAccount}
                 avatars={avatars}
-                avatarRevision={avatarRevision}
                 onChange={(account) => navigate({ account })}
               />
             )}
@@ -511,14 +506,17 @@ export function Panel({
               call={call}
               game={overview ? undefined : page}
               accounts={actionAccounts}
+              avatars={avatars}
               initialPlayer={actionPlayer}
               onAdded={onAccountAdded}
-              onSave={(account) => {
+              onRefreshInfo={accountInfo.refresh}
+              onSave={(account, reauthenticated) => {
                 rememberAccount(account)
-                setAvatarRevision((before) => before + 1)
+                if (reauthenticated) void accountInfo.refresh(account.id).catch(() => {})
                 loadArchive()
               }}
               onDelete={(id) => {
+                accountInfo.remove(id)
                 setArchive((before) => before?.filter((account) => account.id !== id))
                 setView((before) =>
                   before.account === id ? { ...before, account: undefined } : before,

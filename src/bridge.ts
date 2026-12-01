@@ -80,11 +80,12 @@ export interface HubEndpoints {
   'diagnostic-log': { input: null; output: DiagnosticLogSnapshot }
   archive: { input: null; output: readonly Account[] }
   'account-avatars': {
-    input: { ids: AccountId[] }
-    output: Partial<Record<AccountId, string>>
+    input: { ids: AccountId[]; includeMissing?: true | undefined }
+    // Null confirms no usable binding or avatar. An omitted ID has no reliable result.
+    output: Partial<Record<AccountId, string | null>>
   }
   'account-status': {
-    input: { ids: AccountId[] }
+    input: { ids: AccountId[]; includeAvatar?: false | undefined }
     output: Partial<Record<AccountId, AccountStatus>>
   }
   'refresh-accounts': { input: null; output: readonly AccountId[] }

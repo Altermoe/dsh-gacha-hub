@@ -33,16 +33,31 @@ function renderAccountCard(
       t,
       call,
       account,
+      avatar: undefined,
       check,
       onCheck: () => assert.fail(),
       reauthMethods,
       onReauth: () => assert.fail(),
       onSave: () => assert.fail(),
+      onRefreshInfo: async () => assert.fail(),
       onDelete: () => assert.fail(),
       focusList: () => assert.fail(),
     }),
   )
 }
+
+test('account info can be refreshed while credential verification is pending', () => {
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label, params) =>
+      dictionary[label].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
+    const html = renderAccountCard(t, { status: undefined, error: undefined }, [])
+    const refreshInfo = /<button\b([^>]*gh-btn-ghost[^>]*)>(.*?)<\/button>/.exec(html)
+    assert.ok(refreshInfo)
+    assert.match(refreshInfo[1] ?? '', /aria-disabled="false"/)
+    assert.equal(refreshInfo[2], t('account.info.refresh'))
+    assert.match(html, /<button\b[^>]*gh-account-credential[^>]*aria-disabled="true"/)
+  }
+})
 
 test('credential check failures expose reauthentication when a fresh sign-in method is available', () => {
   for (const dictionary of Object.values(dictionaries)) {

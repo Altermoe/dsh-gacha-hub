@@ -1,6 +1,6 @@
 import type { Account, AccountId } from '../archive.js'
-import type { HubEndpoints } from '../bridge.js'
 import type { Game } from '../preferences.js'
+import type { AccountAvatars } from './account-info.js'
 import type { Translate } from './copy.js'
 import { AccountsIcon } from './icons.js'
 import { AccountAvatar } from './ui/AccountAvatar.js'
@@ -15,15 +15,13 @@ export function GameAccountSelect({
   accounts,
   account,
   avatars,
-  avatarRevision = 0,
   onChange,
 }: {
   t: Translate
   game: Game
   accounts: readonly Account[]
   account: Account | undefined
-  avatars: HubEndpoints['account-avatars']['output']
-  avatarRevision?: number
+  avatars: AccountAvatars
   onChange: (id: AccountId | undefined) => void
 }) {
   const allLabel = t('allAccounts')
@@ -35,10 +33,10 @@ export function GameAccountSelect({
       content: (
         <span className="gh-account-identity">
           <AccountAvatar
-            url={avatars[id]}
+            url={avatars[id]?.url}
             className="gh-selector-avatar"
             iconClassName="size-4"
-            attempt={avatarRevision}
+            attempt={avatars[id]?.revision}
           />
           <span className="grid min-w-0">
             <span className="truncate font-semibold">{alias || uidLabel}</span>

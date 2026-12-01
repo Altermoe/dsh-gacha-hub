@@ -38,20 +38,22 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
   },
   'account-avatars': {
     authenticated: true,
-    schema: z.object({ ids: z.array(accountIdSchema) }),
-    invoke: ({ ids }, store, signal, login) =>
+    schema: z.object({ ids: z.array(accountIdSchema), includeMissing: z.literal(true).optional() }),
+    invoke: ({ ids, includeMissing }, store, signal, login) =>
       login.accountAvatars(
         ids.filter((id) => store.get(id)),
         signal,
+        includeMissing,
       ),
   },
   'account-status': {
     authenticated: true,
-    schema: z.object({ ids: z.array(accountIdSchema) }),
-    invoke: ({ ids }, store, signal, login) =>
+    schema: z.object({ ids: z.array(accountIdSchema), includeAvatar: z.literal(false).optional() }),
+    invoke: ({ ids, includeAvatar }, store, signal, login) =>
       login.accountStatus(
         ids.filter((id) => store.get(id)),
         signal,
+        includeAvatar,
       ),
   },
   'refresh-accounts': {

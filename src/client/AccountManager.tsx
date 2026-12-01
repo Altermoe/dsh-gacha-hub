@@ -9,6 +9,7 @@ import {
 } from '../bridge.js'
 import { loginMethods, type LoginMethod } from '../login.js'
 import { games, type Game } from '../preferences.js'
+import type { AccountAvatars, AvatarPresentation } from './account-info.js'
 import { AccountLogin, loginMethodLabels } from './AccountLogin.js'
 import { useRequest } from './bridge.js'
 import { accountName, errorLabel, pageName, type Translate } from './copy.js'
@@ -29,6 +30,62 @@ type LoginFlow =
   | { method: LoginMethod; target?: undefined }
   | { method: CredentialMethod; target: Account }
 type CredentialCheck = { status: AccountStatus | undefined; error: unknown }
+type CredentialStatuses = HubEndpoints['account-status']['output']
+type CachedCredentialStatus = { status: AccountStatus; expiresAt: number }
+const credentialStatusTtl = 60_000
+const credentialCaches = new WeakMap<HubCall, Map<AccountId, CachedCredentialStatus>>()
+
+function credentialCache(call: HubCall) {
+  const existing = credentialCaches.get(call)
+  if (existing) return existing
+  const cache = new Map<AccountId, CachedCredentialStatus>()
+  credentialCaches.set(call, cache)
+  return cache
+}
+
+async function requestCredentialStatuses(
+  call: HubCall,
+  ids: AccountId[],
+  signal: AbortSignal,
+): Promise<CredentialStatuses> {
+  const cache = credentialCache(call)
+  const statuses = await call('account-status', { ids, includeAvatar: false }, signal).catch(
+    (error: unknown) => {
+      if (!signal.aborted) {
+        for (const id of ids) cache.delete(id)
+      }
+      throw error
+    },
+  )
+  signal.throwIfAborted()
+  const expiresAt = Date.now() + credentialStatusTtl
+  return Object.fromEntries(
+    ids.map((id) => {
+      const status: AccountStatus = statuses[id] ?? { state: 'error' }
+      if (status.state === 'error' || status.state === 'unavailable') cache.delete(id)
+      else cache.set(id, { status, expiresAt })
+      return [id, status]
+    }),
+  )
+}
+
+async function loadCredentialStatuses(call: HubCall, ids: AccountId[], signal: AbortSignal) {
+  const cached: CredentialStatuses = {}
+  const missing: AccountId[] = []
+  const cache = credentialCache(call)
+  const now = Date.now()
+  for (const id of ids) {
+    const entry = cache.get(id)
+    if (entry && entry.expiresAt > now) cached[id] = entry.status
+    else missing.push(id)
+  }
+  try {
+    const fresh = missing.length ? await requestCredentialStatuses(call, missing, signal) : {}
+    return { statuses: { ...cached, ...fresh }, error: undefined }
+  } catch (error) {
+    return { statuses: cached, error }
+  }
+}
 
 function credentialReason(t: Translate, code: ErrorCode): string {
   switch (code) {
@@ -65,24 +122,28 @@ export function AccountManager({
   call,
   game,
   accounts,
+  avatars,
   initialPlayer,
   onAdded,
   onSave,
   onDelete,
+  onRefreshInfo,
 }: {
   t: Translate
   call: HubCall
   game: Game | undefined
   accounts: readonly Account[]
+  avatars: AccountAvatars
   initialPlayer: string | undefined
   onAdded: (account: Account, updated?: boolean) => void
-  onSave: (account: Account) => void
+  onSave: (account: Account, reauthenticated?: boolean) => void
   onDelete: (id: AccountId) => void
+  onRefreshInfo: (id: AccountId, signal: AbortSignal) => Promise<void>
 }) {
   const [flow, setFlow] = useState<LoginFlow>()
   const [methods, setMethods] = useState<readonly LoginMethod[]>()
   const [loginError, setLoginError] = useState<unknown>()
-  const [checked, setChecked] = useState<HubEndpoints['account-status']['output']>({})
+  const [checked, setChecked] = useState<CredentialStatuses>({})
   const [statusError, setStatusError] = useState<unknown>()
   const [manualChecks, setManualChecks] = useState<Partial<Record<AccountId, CredentialCheck>>>({})
   const [checkRevision, setCheckRevision] = useState(0)
@@ -119,16 +180,11 @@ export function AccountManager({
     if (!accountIds) return
     const controller = new AbortController()
     const ids = accountIds.split(',') as AccountId[]
-    void call('account-status', { ids }, controller.signal).then(
-      (statuses) => {
-        if (controller.signal.aborted) return
-        setChecked(Object.fromEntries(ids.map((id) => [id, statuses[id] ?? { state: 'error' }])))
-        setStatusError(undefined)
-      },
-      (cause: unknown) => {
-        if (!controller.signal.aborted) setStatusError(cause)
-      },
-    )
+    void loadCredentialStatuses(call, ids, controller.signal).then(({ statuses, error }) => {
+      if (controller.signal.aborted) return
+      setChecked(statuses)
+      setStatusError(error)
+    })
     return () => controller.abort()
   }, [accountIds, call, checkRevision])
 
@@ -142,7 +198,8 @@ export function AccountManager({
 
   const onReauthenticated = useCallback(
     (account: Account) => {
-      onSave(account)
+      credentialCaches.delete(call)
+      onSave(account, true)
       setReturnFocus(account.id)
       setChecked({})
       setStatusError(undefined)
@@ -151,7 +208,7 @@ export function AccountManager({
       setReauthenticatedUid(account.uid)
       setFlow(undefined)
     },
-    [onSave],
+    [call, onSave],
   )
 
   if (flow) {
@@ -163,7 +220,14 @@ export function AccountManager({
         method={flow.method}
         target={flow.target}
         initialPlayer={initialPlayer}
-        onAdded={flow.target ? onReauthenticated : onAdded}
+        onAdded={
+          flow.target
+            ? onReauthenticated
+            : (account, updated) => {
+                credentialCaches.delete(call)
+                onAdded(account, updated)
+              }
+        }
         onBack={() => {
           setReturnFocus(flow.target?.id ?? 'add')
           setFlow(undefined)
@@ -187,8 +251,12 @@ export function AccountManager({
                 t={t}
                 account={account}
                 call={call}
+                avatar={avatars[account.id]}
                 check={
-                  manualChecks[account.id] ?? { status: checked[account.id], error: statusError }
+                  manualChecks[account.id] ?? {
+                    status: checked[account.id],
+                    error: checked[account.id] === undefined ? statusError : undefined,
+                  }
                 }
                 onCheck={(result) =>
                   setManualChecks((before) => ({ ...before, [account.id]: result }))
@@ -200,7 +268,9 @@ export function AccountManager({
                   setFlow({ method, target: account })
                 }}
                 onSave={onSave}
+                onRefreshInfo={onRefreshInfo}
                 onDelete={() => {
+                  credentialCaches.get(call)?.delete(account.id)
                   setDeletedUid(account.uid)
                   onDelete(account.id)
                 }}
@@ -258,24 +328,28 @@ export function AccountCard({
   t,
   account,
   call,
+  avatar,
   check,
   onCheck,
   reauthMethods,
   returnFocusRef,
   onReauth,
   onSave,
+  onRefreshInfo,
   onDelete,
   focusList,
 }: {
   t: Translate
   account: Account
   call: HubCall
+  avatar: AvatarPresentation | undefined
   check: CredentialCheck
   onCheck: (check: CredentialCheck) => void
   reauthMethods: readonly CredentialMethod[]
   returnFocusRef?: Ref<HTMLButtonElement> | undefined
   onReauth: (method: CredentialMethod) => void
   onSave: (account: Account) => void
+  onRefreshInfo: (id: AccountId, signal: AbortSignal) => Promise<void>
   onDelete: () => void
   focusList: () => void
 }) {
@@ -286,8 +360,10 @@ export function AccountCard({
   const [draft, setDraft] = useState<string>()
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<unknown>()
-  const [refreshing, setRefreshing] = useState(false)
-  const [avatarAttempt, setAvatarAttempt] = useState(0)
+  const [checking, setChecking] = useState(false)
+  const [infoRefresh, setInfoRefresh] = useState<
+    { state: 'pending' | 'done' } | { state: 'error'; error: unknown }
+  >()
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<unknown>()
@@ -297,17 +373,17 @@ export function AccountCard({
   const cancelDelete = useRef<HTMLButtonElement>(null)
   const focusEdit = useRef(false)
   const startCheck = useRequest()
+  const startInfoRefresh = useRequest()
   const startWrite = useRequest()
   const editing = draft !== undefined
   const { status: currentStatus, error: credentialError } = check
-  const state = refreshing
+  const state = checking
     ? 'checking'
     : credentialError !== undefined
       ? 'error'
       : (currentStatus?.state ?? 'checking')
   const statusText = t(`account.status.${state}`)
-  const credentialMessage = refreshing ? undefined : credentialFailure(t, check)
-  const avatar = currentStatus?.avatarUrl
+  const credentialMessage = checking ? undefined : credentialFailure(t, check)
   const canReauth = state !== 'checking' && state !== 'valid' && reauthMethods.length > 0
 
   useEffect(() => {
@@ -361,17 +437,28 @@ export function AccountCard({
   async function recheck() {
     if (state === 'checking') return
     const signal = startCheck()
-    setRefreshing(true)
+    setChecking(true)
     try {
-      const statuses = await call('account-status', { ids: [account.id] }, signal)
+      const statuses = await requestCredentialStatuses(call, [account.id], signal)
       if (!signal.aborted) {
         onCheck({ status: statuses[account.id] ?? { state: 'error' }, error: undefined })
-        setAvatarAttempt((before) => before + 1)
       }
     } catch (error) {
       if (!signal.aborted) onCheck({ status: currentStatus, error })
     } finally {
-      if (!signal.aborted) setRefreshing(false)
+      if (!signal.aborted) setChecking(false)
+    }
+  }
+
+  async function refreshInfo() {
+    if (infoRefresh?.state === 'pending' || confirming) return
+    const signal = startInfoRefresh()
+    setInfoRefresh({ state: 'pending' })
+    try {
+      await onRefreshInfo(account.id, signal)
+      if (!signal.aborted) setInfoRefresh({ state: 'done' })
+    } catch (error) {
+      if (!signal.aborted) setInfoRefresh({ state: 'error', error })
     }
   }
 
@@ -398,10 +485,10 @@ export function AccountCard({
   return (
     <article className="gh-account-card" aria-labelledby={uidLabel}>
       <AccountAvatar
-        url={avatar}
+        url={avatar?.url}
         className="gh-account-avatar"
         iconClassName="size-5"
-        attempt={avatarAttempt}
+        attempt={avatar?.revision ?? 0}
       />
       <div className="min-w-0">
         {editing ? (
@@ -494,6 +581,17 @@ export function AccountCard({
               ))}
             </Menu>
           )}
+          <Button
+            variant="ghost"
+            className="h-7 max-w-[5.75rem] px-1.5 text-xs whitespace-normal aria-disabled:opacity-50 @[350px]:max-w-none @[350px]:whitespace-nowrap"
+            disabled={confirming}
+            aria-disabled={infoRefresh?.state === 'pending'}
+            onClick={() => void refreshInfo()}
+          >
+            {t(
+              infoRefresh?.state === 'pending' ? 'account.info.refreshing' : 'account.info.refresh',
+            )}
+          </Button>
         </div>
         <IconButton
           ref={deleteButton}
@@ -523,6 +621,16 @@ export function AccountCard({
       {saveError !== undefined && (
         <p className="col-span-full text-sm text-danger" role="alert">
           {errorLabel(t, saveError)}
+        </p>
+      )}
+      {infoRefresh?.state === 'done' && (
+        <p className="col-span-full text-xs text-soft" role="status">
+          {t('account.info.refreshed')}
+        </p>
+      )}
+      {infoRefresh?.state === 'error' && (
+        <p className="col-span-full text-sm text-danger" role="alert">
+          {t('account.info.failed')} {errorLabel(t, infoRefresh.error)}
         </p>
       )}
       {confirming && (

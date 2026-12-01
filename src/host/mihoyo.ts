@@ -153,9 +153,10 @@ function readRole(value: unknown): MiyousheRole {
   }
 }
 
-function readAvatar(value: unknown, aid: string): string | undefined {
+function readAvatar(value: unknown, aid: string): string | null | undefined {
   const profile = object(object(value).user_info)
   if (uid(profile.uid) !== aid) throw new MihoyoRequestError('invalid-response')
+  if (profile.avatar_url === '' || profile.avatar_url === null) return null
   if (typeof profile.avatar_url !== 'string' || profile.avatar_url.length > 2048) return
   const url = URL.parse(profile.avatar_url)
   if (
@@ -294,6 +295,18 @@ export function createMihoyoService({
     }))
   }
 
+  function lookupAvatar(aid: string, signal?: AbortSignal): Promise<string | null | undefined> {
+    const url = new URL(profileDetail)
+    url.searchParams.set('uid', aid)
+    return sendRequest('mihoyo.avatar', 'GET', (meta) =>
+      alova.Get(url.href, {
+        signal: signal ?? null,
+        transform: (value) => readAvatar(value, aid),
+        meta,
+      }),
+    )
+  }
+
   return {
     async getHistoryPage(...args: Parameters<MihoyoHistoryService['getHistoryPage']>) {
       return getHistory().getHistoryPage(...args)
@@ -331,16 +344,9 @@ export function createMihoyoService({
         }),
       )
     },
+    lookupAvatar,
     async getAvatar(aid: string, signal?: AbortSignal): Promise<string | undefined> {
-      const url = new URL(profileDetail)
-      url.searchParams.set('uid', aid)
-      return sendRequest('mihoyo.avatar', 'GET', (meta) =>
-        alova.Get(url.href, {
-          signal: signal ?? null,
-          transform: (value) => readAvatar(value, aid),
-          meta,
-        }),
-      )
+      return (await lookupAvatar(aid, signal)) ?? undefined
     },
     async createGenshinWishAccess(
       ...args: Parameters<MihoyoHistoryService['createGenshinWishAccess']>

@@ -182,7 +182,7 @@ export function createLoginHandler(
   provider: Promise<LoginProvider | undefined>,
   lifetime: AbortSignal,
   credentials?: HostCredentials,
-  readAvatar = createMihoyoService().getAvatar,
+  readAvatar = createMihoyoService().lookupAvatar,
 ) {
   const ready = provider.catch(() => undefined)
   const flows = new Map<string, Flow>()
@@ -246,12 +246,13 @@ export function createLoginHandler(
   }
 
   return {
-    async accountAvatars(ids: readonly AccountId[], signal: AbortSignal) {
-      return credentials ? accountAvatars(ids, credentials, readAvatar, signal) : {}
+    async accountAvatars(ids: readonly AccountId[], signal: AbortSignal, includeMissing = false) {
+      return credentials ? accountAvatars(ids, credentials, readAvatar, signal, includeMissing) : {}
     },
     async accountStatus(
       ids: readonly AccountId[],
       signal: AbortSignal,
+      includeAvatar = true,
     ): Promise<Partial<Record<AccountId, AccountStatus>>> {
       const adapter = await ready
       signal.throwIfAborted()
@@ -260,7 +261,13 @@ export function createLoginHandler(
           ids.map((id) => [id, { state: 'unavailable', errorCode: 'login-unavailable' }]),
         )
       }
-      return accountStatuses(ids, credentials, adapter.listRoles.bind(adapter), readAvatar, signal)
+      return accountStatuses(
+        ids,
+        credentials,
+        adapter.listRoles.bind(adapter),
+        includeAvatar ? readAvatar : undefined,
+        signal,
+      )
     },
     async methods(): Promise<readonly LoginMethod[]> {
       if (!(await ready) || lifetime.aborted || !credentials) return []

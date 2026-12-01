@@ -242,11 +242,24 @@ test('keeps login capabilities and requests behind the owner RPC gate', async ()
 
 test('looks up avatars once per linked publisher account without validating credentials', async () => {
   const key = 'gacha-hub/miyoushe-10'
-  const unarchivedId = accountId('genshin', alt)
+  const unlinkedId = accountId('genshin', alt)
+  const unarchivedId = accountId('star-rail', alt)
   const avatar = 'https://bbs-static.miyoushe.com/avatar/fixture.png'
   const lookups: string[] = []
+  const roles = [
+    { game: 'genshin', uid, region: 'cn_gf01', regionName: '', nickname: '' },
+    { game: 'star-rail', uid, region: 'prod_gf_cn', regionName: '', nickname: '' },
+  ] as const
+  let result: string | null | Error = avatar
+  let roleLookups = 0
   const login = createLoginHandler(
-    Promise.resolve(undefined),
+    Promise.resolve({
+      start: async () => assert.fail('Avatar lookup started a login'),
+      async listRoles() {
+        roleLookups++
+        return roles
+      },
+    }),
     signal,
     {
       listRecords: async () => [{ key, kind: 'grant' }],
@@ -255,25 +268,23 @@ test('looks up avatars once per linked publisher account without validating cred
         payload: {
           publisher: 'miyoushe',
           session: { aid: '10', mid: 'fixture-mid', stoken: 'fixture-token' },
-          roles: [
-            ['genshin', uid, 'cn_gf01'],
-            ['star-rail', uid, 'prod_gf_cn'],
-            ['genshin', alt, 'cn_gf01'],
-          ].map(([game, uid, region]) => ({ game, uid, region, regionName: '', nickname: '' })),
+          roles,
         },
       }),
       modifyRecord: async () => assert.fail('Avatar lookup wrote credentials'),
     },
     async (aid) => {
       lookups.push(aid)
-      return avatar
+      if (result instanceof Error) throw result
+      return result
     },
   )
   const { call, handler } = fixture([], { login, signal })
   for (const game of games) {
     await call('import', { game, contents: mixed, selection: [{ uid, player: '' }] })
   }
-  const request = { ids: [genshinId, railId, unarchivedId, genshinId] }
+  await call('import', { game: 'genshin', contents: mixed, selection: [{ uid: alt, player: '' }] })
+  const request = { ids: [genshinId, railId, unlinkedId, unarchivedId, genshinId] }
   const denied = await handler('account-avatars', request, signal, {
     principal: { kind: 'remote' },
   })
@@ -284,7 +295,33 @@ test('looks up avatars once per linked publisher account without validating cred
     [railId]: avatar,
   })
   assert.deepEqual(lookups, ['10'])
-  assert.deepEqual(await fixture().call('account-avatars', request), {})
+  assert.equal(roleLookups, 0)
+  assert.deepEqual(
+    await call('account-status', { ids: [genshinId, railId], includeAvatar: false }),
+    {
+      [genshinId]: { state: 'valid' },
+      [railId]: { state: 'valid' },
+    },
+  )
+  assert.deepEqual(lookups, ['10'])
+  assert.equal(roleLookups, 1)
+  assert.deepEqual(await call('account-status', { ids: [genshinId] }), {
+    [genshinId]: { state: 'valid', avatarUrl: avatar },
+  })
+  assert.deepEqual(lookups, ['10', '10'])
+
+  result = null
+  assert.deepEqual(await call('account-avatars', request), {})
+  const includeMissing = { ...request, includeMissing: true } as const
+  assert.deepEqual(await call('account-avatars', includeMissing), {
+    [genshinId]: null,
+    [railId]: null,
+    [unlinkedId]: null,
+  })
+  result = new Error('Avatar lookup failed')
+  assert.deepEqual(await call('account-avatars', includeMissing), { [unlinkedId]: null })
+  const offline = fixture(await call('archive', null))
+  assert.deepEqual(await offline.call('account-avatars', includeMissing), {})
 })
 
 test('reports when an already-loaded Host does not recognize a new endpoint', async () => {
