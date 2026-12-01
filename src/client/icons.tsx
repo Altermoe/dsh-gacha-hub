@@ -95,6 +95,15 @@ export function OverviewIcon({ className }: { className?: string | undefined }) 
   )
 }
 
+export function LogIcon({ className }: { className?: string | undefined }) {
+  return (
+    <Svg className={className}>
+      <rect x="3" y="2.2" width="10" height="11.6" rx="1.5" />
+      <path d="M5.7 5.3h4.6M5.7 8h4.6m-4.6 2.7h2.6" />
+    </Svg>
+  )
+}
+
 export function ChevronDownIcon({ className }: { className?: string | undefined }) {
   return (
     <Svg className={className}>

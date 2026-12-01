@@ -1,4 +1,5 @@
 import type { Account, AccountEdit, AccountId } from './archive.js'
+import type { DiagnosticLogSnapshot } from './diagnostics.js'
 import type { LoginMethod, LoginProgress, LoginRequest } from './login.js'
 import type { Game } from './preferences.js'
 
@@ -69,6 +70,7 @@ export interface AccountStatus {
 }
 
 export interface HubEndpoints {
+  'diagnostic-log': { input: null; output: DiagnosticLogSnapshot }
   archive: { input: null; output: readonly Account[] }
   'account-avatars': {
     input: { ids: AccountId[] }

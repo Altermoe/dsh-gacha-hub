@@ -74,12 +74,15 @@ export default defineConfig({
     'gh-panel':
       'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-base text-ink @container',
     'gh-body':
-      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)] @[600px]:grid-cols-[128px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)]',
+      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] @[600px]:grid-cols-[128px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)_auto]',
     'gh-nav':
       'flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-navigation p-1.5 scrollbar-none @[600px]:w-[128px] @[600px]:flex-col @[600px]:overflow-visible @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
+    'gh-nav-footer':
+      'flex justify-end border-t border-line bg-navigation p-1.5 @[600px]:col-start-1 @[600px]:row-start-2 @[600px]:border-t-0 @[600px]:border-r @[600px]:p-2',
     'gh-nav-item':
-      'inline-flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full @[600px]:justify-start',
-    'gh-main': 'flex min-h-0 min-w-0 flex-col bg-canvas @container',
+      'inline-flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink aria-pressed:bg-tint/10 aria-pressed:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full @[600px]:justify-start',
+    'gh-main':
+      'flex min-h-0 min-w-0 flex-col bg-canvas @container @[600px]:col-start-2 @[600px]:row-start-1 @[600px]:row-span-2',
     'gh-header':
       'flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-b-solid border-line px-2.5 py-2 @[420px]:flex-nowrap @[600px]:px-4',
     'gh-scroll': 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
@@ -163,6 +166,14 @@ export default defineConfig({
     'gh-status':
       'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm data-[tone="info"]:bg-accent/10 data-[tone="success"]:bg-success/10 data-[tone="error"]:bg-danger/10',
     'gh-status-dot': 'size-1.5 shrink-0 rounded-full bg-soft',
+
+    /* ---------- diagnostics ---------- */
+    'gh-log-list': 'divide-y divide-line rounded-lg border-[0.5px] border-line-strong bg-surface',
+    'gh-log-entry': 'grid min-w-0 gap-1 px-2.5 py-2',
+    'gh-log-meta': 'flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5 text-xs text-soft',
+    'gh-log-outcome':
+      'font-medium data-[outcome=error]:text-danger data-[outcome=success]:text-success',
+    'gh-log-json': 'gh-input h-auto resize-y py-2 font-mono text-xs',
 
     /* ---------- portaled menus, selects, dialogs, tooltips ---------- */
     'gh-popover': 'z-[1100] rounded-lg bg-raised text-base text-ink shadow-prominent',

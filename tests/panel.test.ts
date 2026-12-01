@@ -7,10 +7,12 @@ import type { HubCall } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/AccountManager.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
+import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshForm } from '../src/client/RefreshPanel.js'
 import { getPlayerScope } from '../src/client/view.js'
+import type { DiagnosticEntry } from '../src/diagnostics.js'
 import { games } from '../src/preferences.js'
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
@@ -65,6 +67,72 @@ test('both online refresh dialogs are accessible from the toolbar once the archi
     }
 
     assert.ok(buttons.every((button) => !/aria-label="(?:Sync|同步)(?:"| ·)/.test(button)))
+  }
+})
+
+test('the footer offers log navigation from the default overview', () => {
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label) => dictionary[label]
+    const markup = renderToStaticMarkup(createElement(Panel, { t, config: undefined, call }))
+    const footer = markup.match(/<div class="gh-nav-footer">(.*?)<\/div>/)?.[1]
+    assert.ok(footer)
+    assert.ok(footer.includes(t('logs.title')))
+    assert.match(footer, /<button\b[^>]*aria-pressed="false"/)
+    assert.ok(markup.indexOf('gh-nav-footer') > markup.indexOf('gh-main'))
+    assert.match(markup, /<nav\b[^>]*>.*?data-game="overview"[^>]*aria-current="page"/)
+
+    const logPanel = renderToStaticMarkup(createElement(DiagnosticsPanel, { t, call }))
+    assert.ok(logPanel.includes(t('logs.loading')))
+    assert.ok(logPanel.includes(t('logs.refresh')))
+    assert.ok(logPanel.includes(t('logs.copy')))
+    assert.match(logPanel, /<section\b[^>]*aria-labelledby=/)
+  }
+})
+
+test('diagnostic rows show correlations, timing, outcomes and interface status codes', () => {
+  const startedAt = '2026-11-30T12:01:23.000Z'
+  const entries: DiagnosticEntry[] = [
+    {
+      kind: 'request',
+      id: 'request-1',
+      operationId: 'operation-1',
+      endpoint: 'history.page',
+      method: 'GET',
+      startedAt,
+      durationMs: 0,
+      httpStatus: 429,
+      retcode: -100,
+      errorCode: 'rate-limit',
+      outcome: 'error',
+    },
+    {
+      kind: 'operation',
+      id: 'operation-1',
+      operationId: 'operation-1',
+      operation: 'refresh',
+      context: { game: 'star-rail', mode: 'incremental' },
+      startedAt,
+      outcome: 'cancelled',
+    },
+  ]
+  const t: Translate = (label, params) =>
+    dictionaries.en[label].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
+  const html = renderToStaticMarkup(createElement(DiagnosticEntries, { t, entries }))
+  assert.equal(html.match(/class="gh-log-entry"/g)?.length, 2)
+  assert.equal(html.match(/Operation ID operation-1/g)?.length, 2)
+  assert.ok(html.includes(`dateTime="${startedAt}"`))
+  for (const detail of [
+    'GET history.page',
+    'HTTP 429',
+    'API code -100',
+    '0 ms',
+    'rate-limit',
+    t('logs.outcome.error'),
+    t('logs.outcome.cancelled'),
+    t('game.star-rail'),
+    t('refresh.incremental'),
+  ]) {
+    assert.ok(html.includes(detail), `Missing diagnostic detail ${detail}`)
   }
 })
 

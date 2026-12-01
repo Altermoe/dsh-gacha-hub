@@ -1,6 +1,8 @@
 import { createAlova, type AlovaRequestAdapter } from 'alova'
 import adapterFetch, { type FetchRequestInit } from 'alova/fetch'
+import { startRequest } from './diagnostics.js'
 import { privateHistory, type MihoyoHistoryService } from './history-source.js'
+import { abortOutcome, observePrivateFetch } from './request-diagnostics.js'
 
 const passport = 'https://passport-api.mihoyo.com/account/ma-cn-passport/app'
 const roleList = 'https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken'
@@ -167,6 +169,39 @@ function readAvatar(value: unknown, aid: string): string | undefined {
   }
 }
 
+interface RequestDetails {
+  httpStatus?: number
+  retcode?: number
+}
+
+interface RequestTrace {
+  details: RequestDetails
+  requestSignal?: AbortSignal
+}
+
+async function sendRequest<T>(
+  endpoint: string,
+  method: 'GET' | 'POST',
+  send: (meta?: RequestTrace) => PromiseLike<T>,
+): Promise<T> {
+  const span = startRequest(endpoint, method)
+  if (!span) return send()
+  const meta: RequestTrace = { details: {} }
+  try {
+    const value = await send(meta)
+    span.finish('success', meta.details)
+    return value
+  } catch (error) {
+    const aborted = abortOutcome(meta.requestSignal)
+    if (aborted?.outcome === 'cancelled') span.finish('cancelled', meta.details)
+    else {
+      const code = error instanceof MihoyoRequestError ? error.kind : 'unexpected'
+      span.finish('error', { ...meta.details, errorCode: aborted?.errorCode ?? code })
+    }
+    throw error
+  }
+}
+
 /** Creates a Host-side request service. Each call carries only its own credentials. */
 export function createMihoyoService({
   appHeaders,
@@ -182,9 +217,12 @@ export function createMihoyoService({
         const signals = [AbortSignal.timeout(15_000)]
         if (init?.signal) signals.push(init.signal)
         if (method.config.signal) signals.push(method.config.signal)
+        const signal = AbortSignal.any(signals)
+        const trace = method.meta as RequestTrace | undefined
+        if (trace) trace.requestSignal = signal
         return fetchRequest(input, {
           ...init,
-          signal: AbortSignal.any(signals),
+          signal,
           cache: 'no-store',
           redirect: 'error',
         })
@@ -200,6 +238,8 @@ export function createMihoyoService({
     l2Cache: noPersistentCache,
     responded: {
       async onSuccess(response, method): Promise<unknown> {
+        const trace = method.meta as RequestTrace | undefined
+        if (trace) trace.details.httpStatus = response.status
         if (!response.ok) throw new MihoyoRequestError('http', response.status)
         const payload: unknown = await response.json().catch(() => {
           throw new MihoyoRequestError(
@@ -208,6 +248,7 @@ export function createMihoyoService({
         })
         const envelope = object(payload)
         const code = integer(envelope.retcode)
+        if (trace) trace.details.retcode = code
         if (code !== 0) throw new MihoyoRequestError('retcode', code)
         return envelope.data
       },
@@ -230,6 +271,7 @@ export function createMihoyoService({
   }
 
   async function postApp<T>(
+    endpoint: string,
     url: string,
     data: Record<string, string>,
     transform: (value: unknown) => T,
@@ -238,13 +280,15 @@ export function createMihoyoService({
   ): Promise<T> {
     const body = JSON.stringify(data)
     const headers = await headersFor({ method: 'POST', url, body }, accountCookie)
-    return alova.Post(url, body, { headers, signal: signal ?? null, transform })
+    return sendRequest(endpoint, 'POST', (meta) =>
+      alova.Post(url, body, { headers, signal: signal ?? null, transform, meta }),
+    )
   }
 
   let history: MihoyoHistoryService | undefined
   function getHistory() {
     return (history ??= privateHistory().createHistoryService({
-      fetch: fetchRequest,
+      fetch: observePrivateFetch(fetchRequest),
       error: (kind, code) => new MihoyoRequestError(kind, code),
       headersFor: (request, cookies) => headersFor(request, cookie(cookies)),
     }))
@@ -256,6 +300,7 @@ export function createMihoyoService({
     },
     createQrLogin(signal?: AbortSignal) {
       return postApp(
+        'mihoyo.qr-create',
         `${passport}/createQRLogin`,
         {},
         (value) => {
@@ -266,24 +311,36 @@ export function createMihoyoService({
       )
     },
     queryQrLogin(ticket: string, signal?: AbortSignal) {
-      return postApp(`${passport}/queryQRLoginStatus`, { ticket }, readQrStatus, signal)
+      return postApp(
+        'mihoyo.qr-status',
+        `${passport}/queryQRLoginStatus`,
+        { ticket },
+        readQrStatus,
+        signal,
+      )
     },
     async listRoles(session: MiyousheSession, signal?: AbortSignal): Promise<MiyousheRole[]> {
       const accountCookie = cookie({ stuid: session.aid, stoken: session.stoken, mid: session.mid })
       const headers = await headersFor({ method: 'GET', url: roleList }, accountCookie)
-      return alova.Get(roleList, {
-        headers,
-        signal: signal ?? null,
-        transform: (value) => list(object(value).list).map(readRole),
-      })
+      return sendRequest('mihoyo.roles', 'GET', (meta) =>
+        alova.Get(roleList, {
+          headers,
+          signal: signal ?? null,
+          transform: (value) => list(object(value).list).map(readRole),
+          meta,
+        }),
+      )
     },
     async getAvatar(aid: string, signal?: AbortSignal): Promise<string | undefined> {
       const url = new URL(profileDetail)
       url.searchParams.set('uid', aid)
-      return alova.Get(url.href, {
-        signal: signal ?? null,
-        transform: (value) => readAvatar(value, aid),
-      })
+      return sendRequest('mihoyo.avatar', 'GET', (meta) =>
+        alova.Get(url.href, {
+          signal: signal ?? null,
+          transform: (value) => readAvatar(value, aid),
+          meta,
+        }),
+      )
     },
     async createGenshinWishAccess(
       ...args: Parameters<MihoyoHistoryService['createGenshinWishAccess']>

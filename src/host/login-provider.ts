@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { GachaError, type ErrorCode } from '../bridge.js'
 import type { LoginContinuation, LoginRole, LoginStart, LoginState } from '../login.js'
 import { createMihoyoService, type MiyousheSession } from './mihoyo.js'
+import { observePrivateFetch } from './request-diagnostics.js'
 
 export type ProviderStep =
   | {
@@ -57,9 +58,14 @@ export async function loadLoginProvider(
     if (contents.subarray(0, gitCryptHeader.length).equals(gitCryptHeader)) return undefined
 
     const { createLoginProvider } = (await import(file.href)) as ProviderModule
+    const fetchRequest = globalThis.fetch
+    const privateFetch = observePrivateFetch(fetchRequest)
     const provider = createLoginProvider({
-      fetch: globalThis.fetch,
-      createMihoyoService,
+      fetch: privateFetch,
+      createMihoyoService: (options) =>
+        createMihoyoService(
+          options?.fetch === privateFetch ? { ...options, fetch: fetchRequest } : options,
+        ),
       fail: (code, options) => new GachaError(code, options),
     })
     if (typeof provider.start !== 'function') throw new TypeError('Missing login provider')

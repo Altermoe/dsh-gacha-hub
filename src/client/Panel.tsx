@@ -30,6 +30,7 @@ import {
   type Translate,
 } from './copy.js'
 import { GameDetails, Overview } from './Dashboard.js'
+import { DiagnosticsPanel } from './DiagnosticsPanel.js'
 import { GameAccountSelect } from './GameAccountSelect.js'
 import {
   AccountsIcon,
@@ -38,6 +39,7 @@ import {
   FullRefreshIcon,
   ImportIcon,
   IncrementalRefreshIcon,
+  LogIcon,
   OverviewIcon,
   PlayerIcon,
 } from './icons.js'
@@ -102,6 +104,7 @@ export function Panel({
   const [avatars, setAvatars] = useState<HubEndpoints['account-avatars']['output']>({})
   const [avatarRevision, setAvatarRevision] = useState(0)
   const [view, setView] = useState<View>({})
+  const [showDiagnostics, setShowDiagnostics] = useState(false)
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
   const [action, setAction] = useState<Action | null>(null)
   const [notice, setNotice] = useState<{ label: Label; params: Record<string, string> }>()
@@ -174,6 +177,7 @@ export function Panel({
 
   function navigate(update: View) {
     setView((before) => ({ ...before, ...update }))
+    setShowDiagnostics(false)
     setNotice(undefined)
     setAction(null)
   }
@@ -226,7 +230,7 @@ export function Panel({
               key={option}
               data-game={option}
               title={pageName(t, option)}
-              aria-current={page === option ? 'page' : undefined}
+              aria-current={!showDiagnostics && page === option ? 'page' : undefined}
               onClick={() => navigate({ page: option, account: undefined })}
               className="gh-nav-item"
             >
@@ -241,7 +245,7 @@ export function Panel({
             </button>
           ))}
         </nav>
-        <section className="gh-main" aria-labelledby={headingId}>
+        <section className="gh-main" aria-labelledby={headingId} hidden={showDiagnostics}>
           <header className="gh-header" data-game={page}>
             {overview ? (
               <Menu
@@ -418,6 +422,18 @@ export function Panel({
             </div>
           </div>
         </section>
+        {showDiagnostics && <DiagnosticsPanel t={t} call={call} />}
+        <div className="gh-nav-footer">
+          <button
+            type="button"
+            className="gh-nav-item"
+            aria-pressed={showDiagnostics}
+            onClick={() => setShowDiagnostics((before) => !before)}
+          >
+            <LogIcon className="size-3.5 shrink-0" />
+            {t('logs.title')}
+          </button>
+        </div>
       </div>
       {action !== null && (
         <Dialog
