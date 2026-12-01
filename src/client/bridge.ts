@@ -21,6 +21,10 @@ export function connectHub(rpc: ClientRpc): HubCall {
     })
     signal?.throwIfAborted()
     if (result.ok) return result.value as HubEndpoints[K]['output']
+    // The fixed capability request is unknown to Hosts that predate sign-in.
+    if (endpoint === 'login-methods' && result.error.code === 'invalid-request') {
+      throw new GachaError('login-host-outdated')
+    }
     throw new GachaError(errorCodes.find((code) => code === result.error.code) ?? 'unavailable')
   }
 }

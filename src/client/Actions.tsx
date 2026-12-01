@@ -359,6 +359,7 @@ function ExportPreview({
 export function AccountManager({
   t,
   call,
+  game,
   accounts,
   initialPlayer,
   onAdded,
@@ -366,6 +367,7 @@ export function AccountManager({
 }: {
   t: Translate
   call: HubCall
+  game: Game | undefined
   accounts: readonly Account[]
   initialPlayer: string | undefined
   onAdded: (account: Account) => void
@@ -404,6 +406,7 @@ export function AccountManager({
       <AccountLogin
         t={t}
         call={call}
+        game={game}
         method={method}
         initialPlayer={initialPlayer}
         onAdded={onAdded}
@@ -414,6 +417,10 @@ export function AccountManager({
       />
     )
   }
+
+  const groups = (game === undefined ? games : [game])
+    .map((game) => ({ game, accounts: accounts.filter((account) => account.game === game) }))
+    .filter(({ accounts }) => accounts.length > 0)
 
   return (
     <div className="gh-account-list">
@@ -444,19 +451,15 @@ export function AccountManager({
           {errorLabel(t, error)}
         </p>
       )}
-      {accounts.length === 0 && <p className="gh-muted">{t('account.none')}</p>}
-      {games.map((game) => {
-        const group = accounts.filter((account) => account.game === game)
-        if (!group.length) return null
-        return (
-          <section key={game} className="grid gap-1.5" data-game={game}>
-            <h3 className="text-sm font-semibold text-soft">{pageName(t, game)}</h3>
-            {group.map((account) => (
-              <AccountForm key={account.id} t={t} account={account} call={call} onSave={onSave} />
-            ))}
-          </section>
-        )
-      })}
+      {groups.length === 0 && <p className="gh-muted">{t('account.none')}</p>}
+      {groups.map(({ game, accounts }) => (
+        <section key={game} className="grid gap-1.5" data-game={game}>
+          <h3 className="text-sm font-semibold text-soft">{pageName(t, game)}</h3>
+          {accounts.map((account) => (
+            <AccountForm key={account.id} t={t} account={account} call={call} onSave={onSave} />
+          ))}
+        </section>
+      ))}
     </div>
   )
 }

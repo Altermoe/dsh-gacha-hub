@@ -1,9 +1,21 @@
 import assert from 'node:assert/strict'
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { build, createServer, normalizePath, type ViteDevServer } from 'vite'
@@ -183,4 +195,57 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   assert.match(code, /--text-base-fontSize:\s*13px/)
   // The Radix dialog must expose the host's foreground modal marker.
   assert.match(code, /aria-modal/)
+})
+
+test('prepack rebuilds lib without replacing the watched Host paths', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gacha-prepack-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const output = join(root, 'lib')
+  const host = join(output, 'host')
+  const entry = join(host, 'index.js')
+  const obsolete = join(host, 'obsolete.js')
+  const dependencies = join(root, 'node_modules')
+  const script = join(root, 'scripts/prepack.mjs')
+  await Promise.all([
+    mkdir(host, { recursive: true }),
+    mkdir(join(root, 'src/host'), { recursive: true }),
+    mkdir(join(root, 'scripts')),
+    mkdir(dependencies),
+  ])
+  await Promise.all([
+    copyFile(join(repositoryRoot, 'scripts/prepack.mjs'), script),
+    symlink(
+      join(repositoryRoot, 'node_modules/typescript'),
+      join(dependencies, 'typescript'),
+      'junction',
+    ),
+    symlink(join(repositoryRoot, 'node_modules/vite'), join(dependencies, 'vite'), 'junction'),
+    writeFile(
+      join(root, 'package.json'),
+      '{"type":"module","exports":{"./client":"./lib/client.js"}}',
+    ),
+    writeFile(
+      join(root, 'tsconfig.build.json'),
+      '{"compilerOptions":{"rootDir":"src","types":[]},"include":["src/host/index.ts"]}',
+    ),
+    writeFile(
+      join(root, 'vite.config.mjs'),
+      `export default { build: { emptyOutDir: false, lib: { entry: 'src/client.ts', formats: ['es'], fileName: () => 'client.js' } } }`,
+    ),
+    writeFile(join(root, 'src/host/index.ts'), 'export const revision = "current Host"'),
+    writeFile(join(root, 'src/client.ts'), 'export const revision = "current Client"'),
+    writeFile(entry, 'old Host'),
+    writeFile(join(output, 'client.js'), 'old Client'),
+    writeFile(obsolete, 'obsolete Host file'),
+  ])
+  const watchedPaths = [output, host, entry]
+  const identities = () => Promise.all(watchedPaths.map(async (path) => (await stat(path)).ino))
+  const before = await identities()
+
+  await promisify(execFile)(process.execPath, [script], { cwd: root })
+
+  assert.deepEqual(await identities(), before)
+  assert.match(await readFile(entry, 'utf8'), /current Host/)
+  assert.match(await readFile(join(output, 'client.js'), 'utf8'), /current Client/)
+  await assert.rejects(stat(obsolete), { code: 'ENOENT' })
 })

@@ -433,7 +433,8 @@ export function Panel({
             <AccountManager
               t={t}
               call={call}
-              accounts={page === 'overview' ? playerAccounts : gameAccounts}
+              game={page === 'overview' ? undefined : page}
+              accounts={playerAccounts}
               initialPlayer={view.player}
               onAdded={onAccountAdded}
               onSave={(account) => {

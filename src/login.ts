@@ -20,10 +20,11 @@ export type LoginProof =
   | { geetest_challenge: string; geetest_validate: string; geetest_seccode: string }
   | { lot_number: string; captcha_output: string; pass_token: string; gen_time: string }
 
-export type LoginStart =
-  | { action: 'start'; method: 'qr' }
-  | { action: 'start'; method: 'sms'; phone: string }
-  | { action: 'start'; method: 'cookie'; cookie: string }
+export type LoginStart = { action: 'start'; game?: Game | undefined } & (
+  | { method: 'qr' }
+  | { method: 'sms'; phone: string }
+  | { method: 'cookie'; cookie: string }
+)
 
 export type LoginContinuation =
   | { action: 'poll' }

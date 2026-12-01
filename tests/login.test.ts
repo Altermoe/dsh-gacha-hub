@@ -39,6 +39,7 @@ test('validates credential inputs and leaves login unavailable without an adapte
   const startSms = { action: 'start', method: 'sms', phone: ' +86 13800138000 ' } as const
   assert.deepEqual(loginRequestSchema.parse(startSms), { ...startSms, phone: '13800138000' })
   assert.equal(loginRequestSchema.safeParse({ ...startSms, phone: '1234' }).success, false)
+  assert.equal(loginRequestSchema.safeParse({ ...startSms, game: 'overview' }).success, false)
   const multiline = { action: 'start', method: 'cookie', cookie: 'a=b\r\nother=x' } as const
   assert.deepEqual(loginRequestSchema.parse(multiline), multiline)
   assert.equal(
@@ -94,6 +95,64 @@ test('only verified role IDs can save and existing archives keep their fields', 
   assert.deepEqual(await request(save), { status: 'saved', account: existing })
   assert.deepEqual(store.list(), [existing])
   await assert.rejects(request(save), { code: 'login-expired' })
+})
+
+test('limits immediate and resumed login roles to the originating game', async (t) => {
+  const railRole: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
+  const bothRoles = { view: { status: 'roles', roles: [role, railRole] } } as const
+  const { request, store, lifetime } = fixture({
+    async start(input) {
+      if (input.method === 'cookie') return bothRoles
+      return { view: qr, resume: async () => bothRoles }
+    },
+  })
+  t.after(() => lifetime.abort())
+  const cookie = { action: 'start', method: 'cookie', cookie: 'fixture=value' } as const
+  const overview = await request(cookie)
+  assert.equal(overview.status, 'roles')
+  assert.deepEqual(overview.roles, [role, railRole])
+
+  const genshin = await request({ ...cookie, game: 'genshin' })
+  assert.equal(genshin.status, 'roles')
+  assert.deepEqual(genshin.roles, [role])
+
+  const started = await request({ action: 'start', method: 'qr', game: 'star-rail' })
+  assert.equal(started.status, 'qr')
+  const starRail = await request({ action: 'poll', id: started.id })
+  assert.equal(starRail.status, 'roles')
+  assert.deepEqual(starRail.roles, [railRole])
+
+  const save = { action: 'save', uid, player: 'Fixture player' } as const
+  await assert.rejects(request({ ...save, id: genshin.id, game: 'star-rail' }), {
+    code: 'invalid-request',
+  })
+  await assert.rejects(request({ ...save, id: starRail.id, game: 'genshin' }), {
+    code: 'invalid-request',
+  })
+  assert.equal((await request({ ...save, id: genshin.id, game: 'genshin' })).status, 'saved')
+  assert.equal((await request({ ...save, id: starRail.id, game: 'star-rail' })).status, 'saved')
+  assert.deepEqual(
+    store
+      .list()
+      .map(({ id }) => id)
+      .sort(),
+    [accountId('genshin', uid), accountId('star-rail', uid)],
+  )
+})
+
+test('ends a game-scoped login when the user has roles only for another game', async (t) => {
+  const { request, store, lifetime } = fixture({
+    async start() {
+      return { view: qr, resume: async () => roles }
+    },
+  })
+  t.after(() => lifetime.abort())
+  const started = await request({ action: 'start', method: 'qr', game: 'star-rail' })
+  assert.equal(started.status, 'qr')
+  const poll = { action: 'poll', id: started.id } as const
+  await assert.rejects(request(poll), { code: 'no-account' })
+  await assert.rejects(request(poll), { code: 'login-expired' })
+  assert.deepEqual(store.list(), [])
 })
 
 test('only accepts the current SMS challenge and rate-limits sending more codes', async (t) => {

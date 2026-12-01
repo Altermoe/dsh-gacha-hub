@@ -2,11 +2,13 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import { createElement, type ReactElement } from 'react'
+import { accountId, type Account } from '../src/archive.js'
 import type { HubCall } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/Actions.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { Panel } from '../src/client/Panel.js'
+import { games } from '../src/preferences.js'
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
   renderToStaticMarkup: (element: ReactElement) => string
@@ -39,6 +41,7 @@ test('the empty account manager still exposes its login methods menu', () => {
       t,
       call,
       accounts: [],
+      game: undefined,
       initialPlayer: undefined,
       onAdded: () => assert.fail(),
       onSave: () => assert.fail(),
@@ -51,6 +54,40 @@ test('the empty account manager still exposes its login methods menu', () => {
   assert.ok(html.indexOf(trigger) < html.indexOf(t('account.none')))
 })
 
+test('each game account manager lists its own accounts, while overview lists both games', () => {
+  const t: Translate = (label) => dictionaries.zh[label]
+  const accounts = games.map((game, index): Account => {
+    const uid = String(100000001 + index)
+    return {
+      id: accountId(game, uid),
+      game,
+      uid,
+      alias: game,
+      player: '',
+      timezone: 8,
+      records: [],
+    }
+  })
+
+  for (const game of [undefined, ...games]) {
+    const html = renderToStaticMarkup(
+      createElement(AccountManager, {
+        t,
+        call,
+        accounts,
+        game,
+        initialPlayer: undefined,
+        onAdded: () => assert.fail(),
+        onSave: () => assert.fail(),
+      }),
+    )
+    for (const account of accounts) {
+      assert.equal(html.includes(`data-game="${account.game}"`), !game || game === account.game)
+    }
+    assert.ok(html.includes(t('account.add')))
+  }
+})
+
 test('login entry points present only the inputs needed to start their own flow', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label) => dictionary[label]
@@ -59,6 +96,7 @@ test('login entry points present only the inputs needed to start their own flow'
         createElement(AccountLogin, {
           t,
           call,
+          game: undefined,
           method,
           initialPlayer: undefined,
           onBack: () => assert.fail(),

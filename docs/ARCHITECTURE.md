@@ -37,9 +37,13 @@ API 限于 UI 扩展点。某款游戏调整社区格式或卡池规则时，由
 ### 账号管理与刷新
 
 账号管理器按游戏列出当前范围内的账号，支持修改别名和玩家归属。顶部的「添加账号」菜单提供米游社
-扫码、短信验证码和 Cookie 登录。Host 以短期流程 ID 管理三种方式，RPC 仅接受 owner 请求，返回二维码、
-挑战、登录状态或已验证的国服角色。用户选择角色后，Host 以游戏和完整 UID 创建或找到档案。登录、
+扫码、短信验证码和 Cookie 登录。原神和崩铁页面发起的登录只列出当前游戏的角色，总览可选择两款游戏的
+角色。Host 以短期流程 ID 管理三种方式，RPC 仅接受 owner 请求，返回二维码、挑战、登录状态或已验证的
+国服角色。用户选择角色后，Host 以游戏和完整 UID 创建或找到档案。登录、
 UIGF 导入和账号编辑共用串行写入队列，档案只保存游戏角色和抽卡记录等业务数据。两种在线刷新等待抽卡同步接入。
+
+本地链接开发时，Client 和 Host 分别热更新。新版 Client 连接尚未提供登录接口的旧版 Host 时，账号管理器
+保留账号编辑，并提示重新加载 Gacha Hub 的 Host 组件。
 
 `src/login.ts` 声明登录流程契约。`login/private/` 的实现和对应测试由 git-crypt 在 Git 索引和历史中加密，
 解锁后的工作树保留明文。`src/host/login-provider.ts` 直接从已解锁的 checkout 加载适配器，密钥由 Git 工具
@@ -101,7 +105,8 @@ TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和
 `lib/client.js`，React 与 `react-dom` 由 DSH Web 的平台模块表提供，Radix 原语按需打进插件自己的
 Client 产物。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
 
-`lib/` 是生成物，不提交到 Git。打包前由 `prepack` 自动清理并重建；`files` 白名单控制发布内容。
+`lib/` 是生成物，不提交到 Git。`prepack` 在临时目录构建后原地更新 `lib/` 并移除过期产物，保留 DSH Host
+对目录和现有文件的监听。`files` 白名单控制发布内容。
 
 ## 质量保障
 

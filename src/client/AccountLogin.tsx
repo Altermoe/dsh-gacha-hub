@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountId, defaultPlayer, profileNameLimit, type Account } from '../archive.js'
 import { GachaError, type HubCall } from '../bridge.js'
 import type { LoginMethod, LoginProgress, LoginProof, LoginRequest } from '../login.js'
+import type { Game } from '../preferences.js'
 import { useRequest } from './bridge.js'
 import { errorLabel, pageName, playerName, type Label, type Translate } from './copy.js'
 import { LoginChallenge } from './LoginChallenge.js'
@@ -24,6 +25,7 @@ const cookieLimit = 8192
 export function AccountLogin({
   t,
   call,
+  game,
   method,
   initialPlayer,
   onBack,
@@ -31,6 +33,7 @@ export function AccountLogin({
 }: {
   t: Translate
   call: HubCall
+  game: Game | undefined
   method: LoginMethod
   initialPlayer: string | undefined
   onBack: () => void
@@ -64,13 +67,19 @@ export function AccountLogin({
       setError(undefined)
       setPending(request.action)
       try {
-        const result = await call('login', request, signal)
+        const input =
+          request.action === 'start' && game !== undefined ? { ...request, game } : request
+        const result = await call('login', input, signal)
         if (signal.aborted) return
         session.current = 'id' in result ? result.id : undefined
-        setProgress(result)
         if (result.status === 'roles') {
-          const [onlyRole] = result.roles
-          setRoleId(result.roles.length === 1 && onlyRole ? roleKey(onlyRole) : undefined)
+          const roles =
+            game === undefined ? result.roles : result.roles.filter((role) => role.game === game)
+          const [onlyRole] = roles
+          setProgress({ ...result, roles })
+          setRoleId(roles.length === 1 && onlyRole ? roleKey(onlyRole) : undefined)
+        } else {
+          setProgress(result)
         }
         if (result.status === 'saved') onAdded(result.account)
       } catch (cause) {
@@ -79,7 +88,7 @@ export function AccountLogin({
         if (!signal.aborted) setPending(undefined)
       }
     },
-    [call, onAdded, startRequest],
+    [call, game, onAdded, startRequest],
   )
 
   useEffect(() => {
@@ -96,7 +105,10 @@ export function AccountLogin({
     [progress, run],
   )
 
-  const expired = error instanceof GachaError && error.code === 'login-expired'
+  const noRoles =
+    (progress?.status === 'roles' && progress.roles.length === 0) ||
+    (error instanceof GachaError && error.code === 'no-account')
+  const ended = noRoles || (error instanceof GachaError && error.code === 'login-expired')
   const role =
     progress?.status === 'roles' && progress.roles.find((value) => roleKey(value) === roleId)
 
@@ -195,7 +207,7 @@ export function AccountLogin({
           </Button>
         </form>
       )}
-      {progress?.status === 'qr' && !expired && (
+      {progress?.status === 'qr' && !ended && (
         <div className="grid justify-items-start gap-3">
           <QRCodeCanvas
             value={progress.url}
@@ -213,7 +225,7 @@ export function AccountLogin({
           )}
         </div>
       )}
-      {progress?.status === 'sms' && !expired && (
+      {progress?.status === 'sms' && !ended && (
         <form
           className="gh-dialog-stack"
           onSubmit={(event) => {
@@ -249,7 +261,7 @@ export function AccountLogin({
       {progress?.status === 'challenge' && !busy && error === undefined && (
         <LoginChallenge t={t} challenge={progress.challenge} onProof={onProof} />
       )}
-      {progress?.status === 'roles' && !expired && (
+      {progress?.status === 'roles' && !ended && (
         <form
           className="gh-dialog-stack"
           onSubmit={(event) => {
@@ -305,10 +317,12 @@ export function AccountLogin({
           {t('account.login.working')}
         </p>
       )}
-      {error !== undefined && (
+      {(error !== undefined || noRoles) && (
         <p className="text-sm text-danger" role="alert">
-          {error instanceof GachaError && error.code === 'no-account'
-            ? t('account.login.noRoles')
+          {noRoles
+            ? game === undefined
+              ? t('account.login.noRoles')
+              : t('account.login.noRolesForGame', { game: pageName(t, game) })
             : errorLabel(t, error)}
         </p>
       )}

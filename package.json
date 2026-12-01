@@ -49,7 +49,7 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "commit": "node scripts/commit.mjs",
     "prepare": "husky",
-    "prepack": "pnpm run clean && pnpm run build"
+    "prepack": "node scripts/prepack.mjs"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.20.0-alpha.1",

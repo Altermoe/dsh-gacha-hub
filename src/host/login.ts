@@ -9,6 +9,7 @@ import {
   type LoginRequest,
   type LoginStart,
 } from '../login.js'
+import type { Game } from '../preferences.js'
 import type { ArchiveStore } from './archive-store.js'
 import type { LoginProvider, ProviderStep } from './login-provider.js'
 import { gameSchema, profileNameSchema, uidSchema } from './records.js'
@@ -39,11 +40,12 @@ const cookie = z
   .refine((value) => !value.includes('\0'))
   .trim()
   .min(1)
+const loginStart = { action: z.literal('start'), game: gameSchema.optional() }
 
 export const loginRequestSchema = z.union([
-  z.object({ action: z.literal('start'), method: z.literal('qr') }),
-  z.object({ action: z.literal('start'), method: z.literal('sms'), phone }),
-  z.object({ action: z.literal('start'), method: z.literal('cookie'), cookie }),
+  z.object({ ...loginStart, method: z.literal('qr') }),
+  z.object({ ...loginStart, method: z.literal('sms'), phone }),
+  z.object({ ...loginStart, method: z.literal('cookie'), cookie }),
   z.object({ action: z.literal('poll'), id: flowId }),
   z.object({
     action: z.literal('verify'),
@@ -100,6 +102,7 @@ const smsInterval = 30_000
 const pollInterval = 1_000
 
 interface Flow {
+  game: Game | undefined
   controller: AbortController
   timeout: NodeJS.Timeout
   step?: ProviderStep
@@ -110,6 +113,7 @@ interface Flow {
 async function requestStep(
   request: () => Promise<ProviderStep>,
   signal: AbortSignal,
+  game: Game | undefined,
 ): Promise<ProviderStep> {
   try {
     signal.throwIfAborted()
@@ -117,8 +121,10 @@ async function requestStep(
     signal.throwIfAborted()
     const view = state.parse(step.view)
     if (view.status === 'roles') {
-      if (!view.roles.length) throw new GachaError('no-account')
-      return { view }
+      const roles =
+        game === undefined ? view.roles : view.roles.filter((role) => role.game === game)
+      if (!roles.length) throw new GachaError('no-account')
+      return { view: { status: 'roles', roles } }
     }
     if ('resume' in step && typeof step.resume === 'function') {
       return { view, resume: step.resume.bind(step) }
@@ -165,6 +171,7 @@ export function createLoginHandler(
 
     const id = randomUUID()
     const flow: Flow = {
+      game: input.game,
       controller: new AbortController(),
       timeout: setTimeout(() => finish(id), flowTtl).unref(),
       busy: false,
@@ -173,7 +180,7 @@ export function createLoginHandler(
     flows.set(id, flow)
     const operation = AbortSignal.any([signal, flow.controller.signal])
     try {
-      flow.step = await requestStep(() => adapter.start(input, operation), operation)
+      flow.step = await requestStep(() => adapter.start(input, operation), operation, flow.game)
       operation.throwIfAborted()
       return { ...flow.step.view, id }
     } catch (error) {
@@ -237,7 +244,11 @@ export function createLoginHandler(
           flow.pollAfter = now + pollInterval
         }
         const { id: _id, ...continuation } = input
-        flow.step = await requestStep(() => step.resume(continuation, operation), operation)
+        flow.step = await requestStep(
+          () => step.resume(continuation, operation),
+          operation,
+          flow.game,
+        )
         operation.throwIfAborted()
         return { ...flow.step.view, id }
       } catch (error) {

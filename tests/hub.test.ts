@@ -203,6 +203,19 @@ test('keeps login capabilities and requests behind the owner RPC gate', async ()
   assert.deepEqual(await call('archive', null), [])
 })
 
+test('reports when an already-loaded Host does not recognize login capabilities', async () => {
+  const { handler } = fixture()
+  const call = connectHub({
+    call: (_channel, endpoint, payload, transport = signal) =>
+      handler(endpoint === 'login-methods' ? 'unknown' : endpoint, payload, transport, {
+        principal: { kind: 'owner' },
+      }),
+  })
+  assert.deepEqual(await call('archive', null), [])
+  await assert.rejects(call('login-methods', null), { code: 'login-host-outdated' })
+  await assert.rejects(call('export', { game: 'genshin', ids: [] }), { code: 'invalid-request' })
+})
+
 test('uses saved history for game filtering and rolling month totals', async () => {
   const { call } = fixture()
   for (const game of games)

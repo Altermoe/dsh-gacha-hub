@@ -14,6 +14,7 @@ export const errorCodes = [
   'no-account',
   'rate-limit',
   'sync-failed',
+  'login-host-outdated',
   'login-unavailable',
   'login-failed',
   'login-expired',
