@@ -7,7 +7,7 @@ import {
   type ComponentType,
   type MouseEventHandler,
 } from 'react'
-import { defaultPlayer, type Account, type AccountId } from '../archive.js'
+import type { Account, AccountId } from '../archive.js'
 import type { HubCall } from '../bridge.js'
 import {
   defaultHistoryLimit,
@@ -45,7 +45,7 @@ import { RefreshPanel } from './RefreshPanel.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
-import { getActionGame, getDraws } from './view.js'
+import { getActionGame, getDraws, getPlayerScope } from './view.js'
 
 const actionTitles = {
   import: 'import.preview',
@@ -128,10 +128,11 @@ export function Panel({
   }, [loadArchive])
 
   const page = view.page ?? configPage
-  const players = [...new Set([defaultPlayer, ...(archive ?? []).map(({ player }) => player)])]
-  const playerAccounts = (archive ?? []).filter(
-    ({ player }) => view.player === undefined || player === view.player,
-  )
+  const {
+    players,
+    player: activePlayer,
+    accounts: playerAccounts,
+  } = getPlayerScope(archive ?? [], view.player)
   const gameAccounts = playerAccounts.filter((account) => account.game === page)
   const currentAccount = gameAccounts.find(({ id }) => id === view.account)
   const contextAccount = currentAccount ?? (gameAccounts.length === 1 ? gameAccounts[0] : undefined)
@@ -199,7 +200,7 @@ export function Panel({
               <button type="button" className="gh-player">
                 <PlayerIcon className="size-4 shrink-0 text-soft" />
                 <span className="min-w-0 truncate">
-                  {view.player === undefined ? t('allPlayers') : playerName(t, view.player)}
+                  {activePlayer === undefined ? t('allPlayers') : playerName(t, activePlayer)}
                 </span>
                 <ChevronDownIcon className="size-3 shrink-0 text-faint" />
               </button>
@@ -207,7 +208,7 @@ export function Panel({
           >
             <MenuLabel>{t('player')}</MenuLabel>
             <MenuRadioGroup
-              value={view.player === undefined ? '' : `:${view.player}`}
+              value={activePlayer === undefined ? '' : `:${activePlayer}`}
               onChange={(value) =>
                 navigate({ player: value ? value.slice(1) : undefined, account: undefined })
               }
@@ -367,7 +368,7 @@ export function Panel({
                           >
                             <span className="gh-dot" aria-hidden="true" />
                             <span className="min-w-0 max-w-[12rem] truncate">
-                              {view.player !== undefined
+                              {activePlayer !== undefined
                                 ? accountLabel(t, account)
                                 : `${accountName(account)} · ${playerName(t, account.player)}`}
                             </span>
@@ -444,11 +445,11 @@ export function Panel({
               call={call}
               game={page === 'overview' ? undefined : page}
               accounts={playerAccounts}
-              initialPlayer={view.player}
+              initialPlayer={activePlayer}
               onAdded={onAccountAdded}
               onSave={(account) => {
                 rememberAccount(account)
-                if (account.id === contextAccount?.id && view.player !== undefined) {
+                if (account.id === contextAccount?.id && activePlayer !== undefined) {
                   setView((before) => ({ ...before, player: account.player }))
                 }
                 loadArchive()
@@ -482,7 +483,7 @@ export function Panel({
               action={action}
               initialGame={transferGame}
               initialAccount={currentAccount?.id}
-              player={view.player}
+              player={activePlayer}
               accounts={playerAccounts}
               onImported={({ added, duplicates }) => {
                 setNotice({

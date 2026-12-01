@@ -3,6 +3,18 @@ import type { Game, Page } from '../preferences.js'
 
 export type Draw = DrawRecord & { account: Account }
 
+export function getPlayerScope(accounts: readonly Account[], selectedPlayer: string | undefined) {
+  const players = [...new Set(accounts.map(({ player }) => player))]
+  const player =
+    selectedPlayer !== undefined && players.includes(selectedPlayer) ? selectedPlayer : undefined
+  return {
+    players,
+    player,
+    accounts:
+      player === undefined ? accounts : accounts.filter((account) => account.player === player),
+  }
+}
+
 export function getDraws(accounts: readonly Account[]): Draw[] {
   return accounts
     .flatMap((account) => account.records.map((record) => ({ ...record, account })))

@@ -9,12 +9,41 @@ import { AccountManager } from '../src/client/Actions.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshForm } from '../src/client/RefreshPanel.js'
+import { getPlayerScope } from '../src/client/view.js'
 import { games } from '../src/preferences.js'
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
   renderToStaticMarkup: (element: ReactElement) => string
 }
 const call: HubCall = async (endpoint) => assert.fail(`Unexpected RPC: ${endpoint}`)
+
+test('the player selector only lists owners of existing accounts', () => {
+  const [first, second, unnamed] = ['AAA', 'AAA', ''].map((player, index): Account => {
+    const game = 'genshin'
+    const uid = String(100000001 + index)
+    return { id: accountId(game, uid), game, uid, alias: '', player, timezone: 8, records: [] }
+  })
+  assert.ok(first && second && unnamed)
+  const namedAccounts = [first, second]
+  const allAccounts = [...namedAccounts, unnamed]
+
+  assert.deepEqual(getPlayerScope([], undefined), { players: [], player: undefined, accounts: [] })
+  assert.deepEqual(getPlayerScope(namedAccounts, 'AAA'), {
+    players: ['AAA'],
+    player: 'AAA',
+    accounts: namedAccounts,
+  })
+  assert.deepEqual(getPlayerScope(allAccounts, ''), {
+    players: ['AAA', ''],
+    player: '',
+    accounts: [unnamed],
+  })
+  assert.deepEqual(getPlayerScope(namedAccounts, ''), {
+    players: ['AAA'],
+    player: undefined,
+    accounts: namedAccounts,
+  })
+})
 
 test('both online refresh dialogs are accessible from the toolbar once the archive loads', () => {
   for (const dictionary of Object.values(dictionaries)) {
