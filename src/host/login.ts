@@ -256,7 +256,9 @@ export function createLoginHandler(
       const adapter = await ready
       signal.throwIfAborted()
       if (!credentials || !adapter?.listRoles) {
-        return Object.fromEntries(ids.map((id) => [id, { state: 'unavailable' }]))
+        return Object.fromEntries(
+          ids.map((id) => [id, { state: 'unavailable', errorCode: 'login-unavailable' }]),
+        )
       }
       return accountStatuses(ids, credentials, adapter.listRoles.bind(adapter), readAvatar, signal)
     },

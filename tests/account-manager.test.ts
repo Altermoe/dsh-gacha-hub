@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { test } from 'node:test'
-import { createElement, type ReactElement } from 'react'
+import { createElement, type ComponentProps, type ReactElement } from 'react'
 import { accountId, type Account } from '../src/archive.js'
-import type { AccountStatus, HubCall } from '../src/bridge.js'
+import { GachaError, type AccountStatus, type HubCall } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountCard } from '../src/client/AccountManager.js'
 import { dictionaries, pageName, type Translate } from '../src/client/copy.js'
@@ -23,6 +23,27 @@ const account: Account = {
   records: [],
 }
 
+function renderAccountCard(
+  t: Translate,
+  check: ComponentProps<typeof AccountCard>['check'],
+  reauthMethods: typeof loginMethods | [] = loginMethods,
+) {
+  return renderToStaticMarkup(
+    createElement(AccountCard, {
+      t,
+      call,
+      account,
+      check,
+      onCheck: () => assert.fail(),
+      reauthMethods,
+      onReauth: () => assert.fail(),
+      onSave: () => assert.fail(),
+      onDelete: () => assert.fail(),
+      focusList: () => assert.fail(),
+    }),
+  )
+}
+
 test('credential check failures expose reauthentication when a fresh sign-in method is available', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label, params) =>
@@ -31,19 +52,10 @@ test('credential check failures expose reauthentication when a fresh sign-in met
       status: AccountStatus['state'] | undefined,
       reauthMethods: typeof loginMethods | [],
     ) =>
-      renderToStaticMarkup(
-        createElement(AccountCard, {
-          t,
-          call,
-          account,
-          check: { status: status === undefined ? undefined : { state: status }, error: undefined },
-          onCheck: () => assert.fail(),
-          reauthMethods,
-          onReauth: () => assert.fail(),
-          onSave: () => assert.fail(),
-          onDelete: () => assert.fail(),
-          focusList: () => assert.fail(),
-        }),
+      renderAccountCard(
+        t,
+        { status: status === undefined ? undefined : { state: status }, error: undefined },
+        reauthMethods,
       )
 
     for (const state of ['error', 'expired', 'missing', 'unavailable'] as const) {
@@ -61,6 +73,44 @@ test('credential check failures expose reauthentication when a fresh sign-in met
     ]) {
       assert.doesNotMatch(html, /aria-haspopup="menu"/)
     }
+  }
+})
+
+test('credential failures show their localized messages below the account actions', () => {
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label, params) =>
+      dictionary[label].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
+    const failures = [
+      {
+        check: {
+          status: {
+            state: 'error',
+            errorCode: 'rate-limit',
+            requestError: { kind: 'retcode', code: -110 },
+          },
+          error: undefined,
+        },
+        message: `${t('error.rate-limit')} ${t('account.status.detail.retcode', { code: -110 })}`,
+      },
+      {
+        check: { status: { state: 'valid' }, error: new GachaError('storage') },
+        message: t('error.storage'),
+      },
+    ] as const
+    for (const { check, message } of failures) {
+      const html = renderAccountCard(t, check)
+      const alert = /<p\b([^>]*role="alert"[^>]*)>(.*?)<\/p>/.exec(html)
+      assert.ok(alert)
+      assert.equal(alert[2], message)
+      assert.ok(alert.index > html.indexOf('gh-account-delete'))
+      assert.ok(alert.index < html.indexOf('</article>'))
+      const description = /\bid="([^"]+)"/.exec(alert[1] ?? '')?.[1]
+      assert.ok(description)
+      assert.ok(html.includes(`aria-describedby="${description}"`))
+    }
+
+    const valid = renderAccountCard(t, { status: { state: 'valid' }, error: undefined })
+    assert.doesNotMatch(valid, /role="alert"/)
   }
 })
 

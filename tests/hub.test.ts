@@ -189,15 +189,17 @@ test('edits an alias independently and deletes only the selected game archive as
     assert.equal(denied.error.code, 'unavailable')
   }
   assert.deepEqual(await call('account-status', status), {
-    [genshinId]: { state: 'unavailable' },
-    [railId]: { state: 'unavailable' },
+    [genshinId]: { state: 'unavailable', errorCode: 'login-unavailable' },
+    [railId]: { state: 'unavailable', errorCode: 'login-unavailable' },
   })
   assert.equal(await call('delete-account', deletion), null)
   assert.equal(await call('delete-account', deletion), null)
   const [remaining] = await call('archive', null)
   assert.equal(remaining?.id, railId)
   assert.equal(remaining?.records.length, 1)
-  assert.deepEqual(await call('account-status', status), { [railId]: { state: 'unavailable' } })
+  assert.deepEqual(await call('account-status', status), {
+    [railId]: { state: 'unavailable', errorCode: 'login-unavailable' },
+  })
 })
 
 test('rejects the retired history link RPC without creating an archive', async () => {

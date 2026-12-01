@@ -4,7 +4,7 @@ import { GachaError, type AccountStatus } from '../bridge.js'
 import type { LoginRole } from '../login.js'
 import type { Game } from '../preferences.js'
 import type { LoginProvider } from './login-provider.js'
-import type { MiyousheSession } from './mihoyo.js'
+import { MihoyoRequestError, type MiyousheSession } from './mihoyo.js'
 import { gameSchema, uidSchema } from './records.js'
 
 // Subset of the DSH 0.2.3-alpha.2 credentials service used by the Host.
@@ -121,18 +121,32 @@ async function checkGrantRoles(
   session: MiyousheSession,
   discover: DiscoverRoles,
   signal: AbortSignal,
-) {
+): Promise<Set<AccountId> | AccountStatus> {
   try {
     const roles = grantSchema.shape.roles.parse(await discover(session, signal))
     return new Set(roles.map(({ game, uid }) => accountId(game, uid)))
   } catch (error) {
     signal.throwIfAborted()
-    if (error instanceof GachaError) {
-      if (error.code === 'invalid-credentials' || error.code === 'login-expired') return 'expired'
-      if (error.code === 'no-account') return 'missing'
-    }
-    return 'error'
+    const errorCode = error instanceof GachaError ? error.code : 'login-failed'
+    const state =
+      errorCode === 'invalid-credentials' || errorCode === 'login-expired'
+        ? 'expired'
+        : errorCode === 'no-account'
+          ? 'missing'
+          : 'error'
+    const requestError = describeRequestError(error instanceof GachaError ? error.cause : error)
+    return { state, errorCode, ...(requestError ? { requestError } : {}) }
   }
+}
+
+function describeRequestError(error: unknown): AccountStatus['requestError'] {
+  if (!(error instanceof MihoyoRequestError)) return undefined
+  const { kind, code } = error
+  if (kind === 'transport' || kind === 'invalid-response') return { kind }
+  if ((kind === 'http' || kind === 'retcode') && code !== undefined && Number.isSafeInteger(code)) {
+    return { kind, code }
+  }
+  return undefined
 }
 
 async function checkGrant(
@@ -162,7 +176,7 @@ export async function accountStatuses(
   const result = await Promise.all(
     Array.from(new Set(ids), async (id): Promise<[AccountId, AccountStatus]> => {
       const [grant, conflicting] = matchingGrants(grants, id)
-      if (conflicting) return [id, { state: 'error' }]
+      if (conflicting) return [id, { state: 'error', errorCode: 'credential-conflict' }]
       if (!grant) return [id, { state: 'missing' }]
       let check = checks.get(grant)
       if (!check) {
@@ -170,8 +184,13 @@ export async function accountStatuses(
         checks.set(grant, check)
       }
       const { roles, avatarUrl } = await check
-      const state = roles instanceof Set ? (roles.has(id) ? 'valid' : 'missing') : roles
-      return [id, { state, ...(avatarUrl ? { avatarUrl } : {}) }]
+      const status: AccountStatus =
+        roles instanceof Set
+          ? roles.has(id)
+            ? { state: 'valid' }
+            : { state: 'missing', errorCode: 'no-account' }
+          : roles
+      return [id, { ...status, ...(avatarUrl ? { avatarUrl } : {}) }]
     }),
   )
   return Object.fromEntries(result)

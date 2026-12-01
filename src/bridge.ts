@@ -20,6 +20,7 @@ export const errorCodes = [
   'login-expired',
   'login-account-mismatch',
   'invalid-credentials',
+  'credential-conflict',
   'invalid-file',
   'no-game-in-file',
   'storage',
@@ -28,8 +29,11 @@ export const errorCodes = [
 export type ErrorCode = (typeof errorCodes)[number]
 
 export class GachaError extends Error {
-  constructor(readonly code: ErrorCode) {
-    super(code)
+  constructor(
+    readonly code: ErrorCode,
+    options?: ErrorOptions,
+  ) {
+    super(code, options)
   }
 }
 
@@ -58,6 +62,10 @@ export type RefreshMode = (typeof refreshModes)[number]
 export interface AccountStatus {
   state: 'valid' | 'missing' | 'expired' | 'unavailable' | 'error'
   avatarUrl?: string
+  errorCode?: ErrorCode
+  requestError?:
+    | { kind: 'http' | 'retcode'; code: number }
+    | { kind: 'transport' | 'invalid-response' }
 }
 
 export interface HubEndpoints {

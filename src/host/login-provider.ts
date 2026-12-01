@@ -42,7 +42,7 @@ interface ProviderModule {
   createLoginProvider(options: {
     fetch: typeof fetch
     createMihoyoService: typeof createMihoyoService
-    fail: (code: ProviderError) => GachaError
+    fail: (code: ProviderError, options?: ErrorOptions) => GachaError
   }): LoginProvider
 }
 
@@ -60,7 +60,7 @@ export async function loadLoginProvider(
     const provider = createLoginProvider({
       fetch: globalThis.fetch,
       createMihoyoService,
-      fail: (code) => new GachaError(code),
+      fail: (code, options) => new GachaError(code, options),
     })
     if (typeof provider.start !== 'function') throw new TypeError('Missing login provider')
     return provider

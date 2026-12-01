@@ -7,6 +7,7 @@ import { createArchiveStore } from '../src/host/archive-store.js'
 import { saveGrant, type CredentialRecord, type HostCredentials } from '../src/host/credentials.js'
 import { createLoginHandler, loginRequestSchema } from '../src/host/login.js'
 import type { LoginProvider, ProviderStep } from '../src/host/login-provider.js'
+import { MihoyoRequestError } from '../src/host/mihoyo.js'
 import type { LoginRequest, LoginRole } from '../src/login.js'
 
 const uid = '100000001'
@@ -88,7 +89,7 @@ test('validates credential inputs and leaves login unavailable without an adapte
   assert.deepEqual(store.list(), [])
 })
 
-test('checks saved credentials once per publisher account, returning only status and avatar', async (t) => {
+test('checks saved credentials once per publisher account and returns safe failure details', async (t) => {
   const calls: string[] = []
   const avatars: string[] = []
   const rail: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
@@ -97,12 +98,15 @@ test('checks saved credentials once per publisher account, returning only status
   const missing = { ...role, uid: '40' }
   const avatarUrl = 'https://bbs-static.miyoushe.com/avatar/fixture.png'
   let expired = false
+  let failure: Error = new GachaError('rate-limit', {
+    cause: new MihoyoRequestError('retcode', -110),
+  })
   const { login, lifetime, credentials } = fixture(
     {
       start: async () => assert.fail('status check started a new sign-in'),
       async listRoles(current) {
         calls.push(current.aid)
-        if (current.aid === '30') throw new GachaError('rate-limit')
+        if (current.aid === '30') throw failure
         if (expired) throw new GachaError('invalid-credentials')
         return [role, rail]
       },
@@ -142,19 +146,29 @@ test('checks saved credentials once per publisher account, returning only status
     {
       [id]: { state: 'valid', avatarUrl },
       [railId]: { state: 'valid', avatarUrl },
-      [unlinkedId]: { state: 'missing', avatarUrl },
-      [failingId]: { state: 'error' },
+      [unlinkedId]: { state: 'missing', errorCode: 'no-account', avatarUrl },
+      [failingId]: {
+        state: 'error',
+        errorCode: 'rate-limit',
+        requestError: { kind: 'retcode', code: -110 },
+      },
       [missingId]: { state: 'missing' },
     },
   )
   assert.deepEqual(calls, ['10', '30'])
   assert.deepEqual(avatars, ['10', '30'])
+  failure = new Error('Request failed', { cause: session })
+  assert.deepEqual(await login.accountStatus([failingId], signal), {
+    [failingId]: { state: 'error', errorCode: 'login-failed' },
+  })
   expired = true
   for (let attempt = 0; attempt < 2; attempt++) {
     assert.deepEqual(await login.accountStatus([id], signal), {
-      [id]: { state: 'expired', avatarUrl },
+      [id]: { state: 'expired', errorCode: 'invalid-credentials', avatarUrl },
     })
   }
+  expired = false
+  assert.deepEqual(await login.accountStatus([id], signal), { [id]: { state: 'valid', avatarUrl } })
   const saved = await credentials.readRecord('gacha-hub/miyoushe-10')
   assert.deepEqual(saved, {
     kind: 'grant',

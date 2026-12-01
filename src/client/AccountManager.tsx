@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react'
 import { profileNameLimit, type Account, type AccountId } from '../archive.js'
-import { GachaError, type AccountStatus, type HubCall, type HubEndpoints } from '../bridge.js'
+import {
+  GachaError,
+  type AccountStatus,
+  type ErrorCode,
+  type HubCall,
+  type HubEndpoints,
+} from '../bridge.js'
 import { loginMethods, type LoginMethod } from '../login.js'
 import { games, type Game } from '../preferences.js'
 import { AccountLogin, loginMethodLabels } from './AccountLogin.js'
@@ -23,6 +29,36 @@ type LoginFlow =
   | { method: LoginMethod; target?: undefined }
   | { method: CredentialMethod; target: Account }
 type CredentialCheck = { status: AccountStatus | undefined; error: unknown }
+
+function credentialReason(t: Translate, code: ErrorCode): string {
+  switch (code) {
+    case 'invalid-credentials':
+    case 'login-expired':
+      return t('account.status.detail.expired')
+    case 'no-account':
+      return t('account.status.detail.missing')
+    case 'login-failed':
+      return t('account.status.detail.failed')
+    default:
+      return t(`error.${code}`)
+  }
+}
+
+function credentialFailure(t: Translate, { status, error }: CredentialCheck): string | undefined {
+  if (error !== undefined) return errorLabel(t, error)
+  if (!status || status.state === 'valid') return undefined
+  const code = status.errorCode ?? (status.state === 'error' ? 'login-failed' : undefined)
+  const request = status.requestError
+  const detail =
+    request &&
+    t(
+      `account.status.detail.${request.kind}`,
+      'code' in request ? { code: request.code } : undefined,
+    )
+  if (!code || (code === 'login-failed' && detail)) return detail
+  const reason = credentialReason(t, code)
+  return detail ? `${reason} ${detail}` : reason
+}
 
 export function AccountManager({
   t,
@@ -244,6 +280,7 @@ export function AccountCard({
   focusList: () => void
 }) {
   const uidLabel = useId()
+  const credentialDescription = useId()
   const confirmLabel = useId()
   const confirmDescription = useId()
   const [draft, setDraft] = useState<string>()
@@ -269,6 +306,7 @@ export function AccountCard({
       ? 'error'
       : (currentStatus?.state ?? 'checking')
   const statusText = t(`account.status.${state}`)
+  const credentialMessage = refreshing ? undefined : credentialFailure(t, check)
   const avatar = currentStatus?.avatarUrl
   const canReauth = state !== 'checking' && state !== 'valid' && reauthMethods.length > 0
 
@@ -425,12 +463,9 @@ export function AccountCard({
             className="gh-account-credential"
             data-state={state}
             aria-label={t('account.status.refresh', { status: statusText })}
+            aria-describedby={credentialMessage ? credentialDescription : undefined}
             aria-disabled={state === 'checking'}
-            title={
-              credentialError === undefined
-                ? t('account.status.refresh', { status: statusText })
-                : errorLabel(t, credentialError)
-            }
+            title={credentialMessage ?? t('account.status.refresh', { status: statusText })}
             onClick={() => void recheck()}
           >
             <span role="status">{statusText}</span>
@@ -476,6 +511,15 @@ export function AccountCard({
           }}
         />
       </div>
+      {credentialMessage && (
+        <p
+          id={credentialDescription}
+          className="col-span-full break-words text-sm text-danger"
+          role="alert"
+        >
+          {credentialMessage}
+        </p>
+      )}
       {saveError !== undefined && (
         <p className="col-span-full text-sm text-danger" role="alert">
           {errorLabel(t, saveError)}
