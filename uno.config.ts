@@ -90,8 +90,8 @@ export default defineConfig({
     'gh-context':
       'h-6 min-w-0 max-w-[10rem] select-none items-center gap-1.5 overflow-hidden rounded-full bg-tint/10 px-2.5 text-xs font-medium text-ink',
     'gh-tool':
-      'inline-flex h-7 w-7 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[520px]:w-auto @[520px]:px-2',
-    'gh-tool-label': 'hidden @[520px]:inline',
+      'inline-flex h-7 w-7 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-auto @[600px]:px-2',
+    'gh-tool-label': 'hidden whitespace-nowrap @[600px]:inline',
     'gh-dot': 'size-1.5 shrink-0 rounded-full bg-tint',
 
     /* ---------- buttons ---------- */
@@ -190,7 +190,6 @@ export default defineConfig({
     'gh-choice-text': 'grid min-w-0 gap-0.5',
     'gh-account-list': 'grid gap-3',
     'gh-account-form': 'flex flex-wrap items-end gap-2 rounded-md border border-line p-2',
-    'gh-sync-account': 'grid gap-0.5',
     'gh-toolbar': 'flex flex-wrap gap-1.5',
   },
 })

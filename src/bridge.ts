@@ -47,10 +47,6 @@ export interface MergeResult {
 
 export interface HubEndpoints {
   archive: { input: null; output: readonly Account[] }
-  sync: {
-    input: { game: Game; link: string; player: string }
-    output: MergeResult & { account: Account }
-  }
   'preview-import': {
     input: { game: Game; contents: string }
     output: { rows: ImportRow[]; otherGame: boolean }

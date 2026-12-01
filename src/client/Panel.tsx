@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ComponentType,
+  type MouseEventHandler,
+} from 'react'
 import { defaultPlayer, type Account, type AccountId } from '../archive.js'
 import type { HubCall } from '../bridge.js'
 import {
@@ -26,25 +34,19 @@ import {
   AccountsIcon,
   ChevronDownIcon,
   ExportIcon,
+  FullRefreshIcon,
   ImportIcon,
+  IncrementalRefreshIcon,
   OverviewIcon,
   PlayerIcon,
-  SyncIcon,
 } from './icons.js'
-import { SyncPanel } from './Sync.js'
 import { Button } from './ui/Button.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
 import { getActionGame, getDraws } from './view.js'
 
-const tools = {
-  sync: { label: 'sync.short', icon: SyncIcon },
-  import: { label: 'import.short', icon: ImportIcon },
-  export: { label: 'export.short', icon: ExportIcon },
-  accounts: { label: 'account.short', icon: AccountsIcon },
-} as const
-type Action = keyof typeof tools
+type Action = 'import' | 'export' | 'accounts'
 
 const noSubscription = () => () => {}
 const noSnapshot = () => undefined
@@ -61,8 +63,11 @@ export interface PanelConfig {
 
 function usePreference<T>(source: ConfigRef<T> | undefined, fallback: T): T {
   return (
-    useSyncExternalStore(source?.subscribe ?? noSubscription, source?.getSnapshot ?? noSnapshot) ??
-    fallback
+    useSyncExternalStore(
+      source?.subscribe ?? noSubscription,
+      source?.getSnapshot ?? noSnapshot,
+      noSnapshot,
+    ) ?? fallback
   )
 }
 
@@ -114,10 +119,6 @@ export function Panel({
     return () => activeLoad.current?.abort()
   }, [loadArchive])
 
-  useEffect(() => {
-    if (notice) statusStrip.current?.focus()
-  }, [notice])
-
   const page = view.page ?? configPage
   const players = [...new Set([defaultPlayer, ...(archive ?? []).map(({ player }) => player)])]
   const playerAccounts = (archive ?? []).filter(
@@ -136,7 +137,6 @@ export function Panel({
   const draws = getDraws(visible)
   const filtered = page === 'overview' && scopedGames.length !== games.length
   const transferGame = getActionGame(page, scopedGames)
-  const canSync = archive !== undefined && (page !== 'overview' || scopedGames.length > 0)
   const heading = page === 'overview' ? t('overviewTitle') : pageName(t, page)
 
   function navigate(update: View) {
@@ -154,7 +154,6 @@ export function Panel({
 
   function closeAction() {
     setAction(null)
-    opener.current?.focus()
   }
 
   function openAction(item: Action, button: HTMLButtonElement) {
@@ -171,13 +170,7 @@ export function Panel({
   }
 
   const actionTitle =
-    action === 'sync'
-      ? t('sync.title')
-      : action === 'accounts'
-        ? t('account.manage')
-        : action
-          ? t(`${action}.preview`)
-          : ''
+    action === 'accounts' ? t('account.manage') : action ? t(`${action}.preview`) : ''
 
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
@@ -221,34 +214,38 @@ export function Panel({
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
           <ToolButton
-            item="sync"
-            t={t}
-            disabled={!canSync}
-            hint={archive && !canSync ? t('sync.chooseGame') : undefined}
-            active={action === 'sync'}
-            onOpen={openAction}
+            label={t('refresh.incremental')}
+            icon={IncrementalRefreshIcon}
+            disabled
+            hint={t('refresh.unavailable')}
           />
           <ToolButton
-            item="import"
-            t={t}
+            label={t('refresh.full')}
+            icon={FullRefreshIcon}
+            disabled
+            hint={t('refresh.unavailable')}
+          />
+          <ToolButton
+            label={t('import.short')}
+            icon={ImportIcon}
             disabled={!archive}
             active={action === 'import'}
-            onOpen={openAction}
+            onClick={(event) => openAction('import', event.currentTarget)}
           />
           <ToolButton
-            item="export"
-            t={t}
+            label={t('export.short')}
+            icon={ExportIcon}
             disabled={!draws.length}
             hint={archive && !draws.length ? t('export.empty') : undefined}
             active={action === 'export'}
-            onOpen={openAction}
+            onClick={(event) => openAction('export', event.currentTarget)}
           />
           <ToolButton
-            item="accounts"
-            t={t}
+            label={t('account.manage')}
+            icon={AccountsIcon}
             disabled={!archive}
             active={action === 'accounts'}
-            onOpen={openAction}
+            onClick={(event) => openAction('accounts', event.currentTarget)}
           />
         </div>
       </header>
@@ -374,15 +371,10 @@ export function Panel({
                       </span>
                       <h2 className="gh-empty-title">{t(`empty.${page}`)}</h2>
                       <div className="gh-toolbar justify-center">
-                        {canSync && (
-                          <Button
-                            variant="primary"
-                            onClick={(event) => openAction('sync', event.currentTarget)}
-                          >
-                            {t('sync.action.link')}
-                          </Button>
-                        )}
-                        <Button onClick={(event) => openAction('import', event.currentTarget)}>
+                        <Button
+                          variant="primary"
+                          onClick={(event) => openAction('import', event.currentTarget)}
+                        >
                           {t('import.file')}
                         </Button>
                         {filtered && (
@@ -420,27 +412,13 @@ export function Panel({
           title={actionTitle}
           closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
           onClose={closeAction}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            const target = statusStrip.current ?? opener.current
+            target?.focus()
+          }}
         >
-          {action === 'sync' ? (
-            <SyncPanel
-              t={t}
-              call={call}
-              games={scopedGames}
-              account={contextAccount}
-              player={view.player}
-              initialGame={transferGame}
-              onSynced={({ account, added, duplicates }) => {
-                rememberAccount(account)
-                setView({ page: account.game, player: account.player, account: account.id })
-                setNotice({
-                  label: 'sync.result',
-                  params: { added: formatCount(added), duplicates: formatCount(duplicates) },
-                })
-                closeAction()
-                loadArchive()
-              }}
-            />
-          ) : action === 'accounts' ? (
+          {action === 'accounts' ? (
             <AccountManager
               t={t}
               call={call}
@@ -483,44 +461,42 @@ export function Panel({
 }
 
 function ToolButton({
-  item,
-  t,
+  label,
+  icon: Icon,
   disabled = false,
   hint,
   active,
-  onOpen,
+  onClick,
 }: {
-  item: Action
-  t: Translate
+  label: string
+  icon: ComponentType<{ className?: string }>
   disabled?: boolean
   hint?: string | undefined
-  active: boolean
-  onOpen: (item: Action, button: HTMLButtonElement) => void
+  active?: boolean
+  onClick?: MouseEventHandler<HTMLButtonElement>
 }) {
-  const { icon: Icon, label } = tools[item]
-  const title = t(label)
-  const description = hint ? `${title} · ${hint}` : title
   const button = (
     <button
       type="button"
       className="gh-tool"
-      aria-label={disabled ? description : title}
-      aria-haspopup="dialog"
+      aria-label={label}
+      aria-description={hint}
+      aria-haspopup={onClick ? 'dialog' : undefined}
       data-state={active ? 'open' : undefined}
       disabled={disabled}
-      onClick={(event) => onOpen(item, event.currentTarget)}
+      onClick={onClick}
     >
       <Icon className="size-4" />
       <span className="gh-tool-label" aria-hidden="true">
-        {title}
+        {label}
       </span>
     </button>
   )
   return disabled ? (
-    <span className="inline-flex" title={description}>
+    <span className="inline-flex" title={hint ? `${label} · ${hint}` : label}>
       {button}
     </span>
   ) : (
-    <Tooltip label={title}>{button}</Tooltip>
+    <Tooltip label={label}>{button}</Tooltip>
   )
 }

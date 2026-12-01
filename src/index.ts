@@ -2,7 +2,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { channel } from './bridge.js'
 import { archiveDomain, createArchiveStore, type AccountTable } from './host/archive-store.js'
-import { createHistoryReader } from './host/history.js'
 import { createHubHandler, type Handler } from './host/hub.js'
 import { defaultHistoryLimit, defaultPage, historyLimitRange, pages } from './preferences.js'
 
@@ -48,9 +47,6 @@ export function apply(ctx: Context): void {
       },
       'gacha-hub: archive',
     )
-    connection.rpc.handle(
-      channel,
-      createHubHandler(archive, createHistoryReader(), lifetime.signal),
-    )
+    connection.rpc.handle(channel, createHubHandler(archive, lifetime.signal))
   })
 }

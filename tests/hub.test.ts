@@ -2,12 +2,10 @@ import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
 import { accountId, type Account, type AccountId } from '../src/archive.js'
-import { GachaError } from '../src/bridge.js'
 import { connectHub } from '../src/client/bridge.js'
 import { dictionaries } from '../src/client/copy.js'
 import { getActionGame, getDraws, summarizeOverview } from '../src/client/view.js'
 import { createArchiveStore } from '../src/host/archive-store.js'
-import { type HistoryReader } from '../src/host/history.js'
 import { createHubHandler } from '../src/host/hub.js'
 import { readUigf } from '../src/host/uigf.js'
 import { games } from '../src/preferences.js'
@@ -37,12 +35,8 @@ const mixed = JSON.stringify({
   fixtureExtra: 'discard-me',
 })
 
-function fixture(
-  read: HistoryReader = async () => {
-    throw new GachaError('sync-failed')
-  },
-) {
-  const data = new Map<AccountId, Account>()
+function fixture(initial: readonly Account[] = []) {
+  const data = new Map<AccountId, Account>(initial.map((account) => [account.id, account]))
   const store = createArchiveStore({
     entries: () => data.entries(),
     get: (key) => data.get(key),
@@ -53,12 +47,12 @@ function fixture(
       data.set(key, JSON.parse(JSON.stringify(value)) as Account)
     },
   })
-  const handler = createHubHandler(Promise.resolve(store), read, signal)
+  const handler = createHubHandler(Promise.resolve(store), signal)
   const call = connectHub({
     call: (_channel, endpoint, payload, transport = signal) =>
       handler(endpoint, payload, transport, { principal: { kind: 'owner' } }),
   })
-  return { call, store, handler }
+  return { call, handler }
 }
 
 test('opens an empty archive and keeps UIGF previews read-only and scoped by game', async () => {
@@ -100,30 +94,18 @@ test('opens an empty archive and keeps UIGF previews read-only and scoped by gam
   )
 })
 
-test('merges concurrent sync and import on the full game UID and retains edits on resync', async () => {
-  const importHistory = readUigf('genshin', mixed).histories.get(uid)
-  assert.ok(importHistory)
-  const additional = readUigf(
-    'genshin',
-    JSON.stringify({
-      info: { version: 'v4.2' },
-      hk4e: [{ uid, timezone: 0, list: [drawB] }],
-    }),
-  ).histories.get(uid)
-  assert.ok(additional)
-  const { call } = fixture(async () => ({
-    uid,
-    timezone: 8,
-    lang: 'en-us',
-    records: [...importHistory.records.slice(0, 1), ...additional.records],
-  }))
+test('merges concurrent imports on the full game UID and retains edits on reimport', async () => {
+  const { call } = fixture()
   const imported = { game: 'genshin' as const, contents: mixed, selection: [{ uid, player: '' }] }
-  const sync = {
+  const additional = {
     game: 'genshin' as const,
-    link: 'fixture-only',
-    player: 'Ignored for existing UID',
+    contents: JSON.stringify({
+      info: { version: 'v4.2' },
+      hk4e: [{ uid, timezone: 8, list: [drawA, drawB] }],
+    }),
+    selection: [{ uid, player: 'Ignored for existing UID' }],
   }
-  const results = await Promise.all([call('import', imported), call('sync', sync)])
+  const results = await Promise.all([call('import', imported), call('import', additional)])
   assert.equal(
     results.reduce((total, { added }) => total + added, 0),
     2,
@@ -133,12 +115,7 @@ test('merges concurrent sync and import on the full game UID and retains edits o
     2,
   )
   await call('save-account', { id: genshinId, player: ' Alicia ', alias: ' Current ' })
-  const retry = await call('sync', sync)
-  assert.equal(retry.added, 0)
-  assert.equal(retry.duplicates, 2)
-  assert.equal(retry.account.alias, 'Current')
-  assert.equal(retry.account.player, 'Alicia')
-  assert.ok(retry.account.lastSync)
+  assert.deepEqual(await call('import', additional), { added: 0, duplicates: 2 })
 
   await call('import', { game: 'star-rail', contents: mixed, selection: [{ uid, player: '' }] })
   const accounts = await call('archive', null)
@@ -146,7 +123,9 @@ test('merges concurrent sync and import on the full game UID and retains edits o
     accounts.map(({ id }) => id),
     [genshinId, railId],
   )
-  assert.doesNotMatch(JSON.stringify(accounts), /fixture-only|discard-me/)
+  assert.equal(accounts.find(({ id }) => id === genshinId)?.alias, 'Current')
+  assert.equal(accounts.find(({ id }) => id === genshinId)?.player, 'Alicia')
+  assert.doesNotMatch(JSON.stringify(accounts), /discard-me/)
   await assert.rejects(call('export', { game: 'genshin', ids: [railId] }), {
     code: 'invalid-request',
   })
@@ -160,25 +139,53 @@ test('merges concurrent sync and import on the full game UID and retains edits o
     assert.equal(encoded.info.version, 'v4.2')
     if (game === 'genshin') assert.equal(encoded.hk4e[0].list[0].uigf_gacha_type, '301')
     else assert.equal(encoded.hkrpg[0].list[0].gacha_id, '20200')
-    assert.doesNotMatch(contents, /fixture-only|discard-me|Alicia|Current/)
+    assert.doesNotMatch(contents, /discard-me|Alicia|Current/)
   }
 })
 
-test('rejects non-owner, broken sync and disconnect without creating archives', async () => {
-  let reads = 0
-  const { call, handler } = fixture(async (_game, _link, requestSignal) => {
-    reads++
-    await setImmediate()
-    requestSignal.throwIfAborted()
-    throw new Error('private failure')
+test('preserves timestamps saved by earlier versions when editing or importing an account', async () => {
+  const lastSync = '2024-08-01T04:34:00.000Z'
+  const { call } = fixture([
+    {
+      id: genshinId,
+      game: 'genshin',
+      uid,
+      player: '',
+      alias: '',
+      timezone: 8,
+      lastSync,
+      records: [],
+    },
+  ])
+  const saved = await call('save-account', { id: genshinId, player: '', alias: 'Current' })
+  assert.equal(saved.lastSync, lastSync)
+  await call('import', { game: 'genshin', contents: mixed, selection: [{ uid, player: '' }] })
+  const [account] = await call('archive', null)
+  assert.equal(account?.records.length, 1)
+  assert.equal(account?.lastSync, lastSync)
+})
+
+test('rejects the retired history link RPC without creating an archive', async () => {
+  const { call, handler } = fixture()
+  const payload = { game: 'genshin', link: 'fixture-only', player: '' }
+  const retired = await handler('sync', payload, signal, { principal: { kind: 'owner' } })
+  assert.deepEqual(retired, {
+    ok: false,
+    error: { code: 'invalid-request', message: 'invalid-request', details: {} },
   })
-  const payload = { game: 'genshin' as const, link: 'fixture-only', player: '' }
-  const denied = await handler('sync', payload, signal, { principal: { kind: 'remote' } })
-  assert.equal(denied.ok, false)
-  assert.equal(reads, 0)
-  await assert.rejects(call('sync', payload), { code: 'sync-failed', message: 'sync-failed' })
+  assert.deepEqual(await call('archive', null), [])
+})
+
+test('rejects non-owner and disconnected imports without creating archives', async () => {
+  const { call, handler } = fixture()
+  const payload = { game: 'genshin' as const, contents: mixed, selection: [{ uid, player: '' }] }
+  const denied = await handler('import', payload, signal, { principal: { kind: 'remote' } })
+  assert.deepEqual(denied, {
+    ok: false,
+    error: { code: 'unavailable', message: 'unavailable', details: {} },
+  })
   const controller = new AbortController()
-  const pending = call('sync', payload, controller.signal)
+  const pending = call('import', payload, controller.signal)
   controller.abort()
   await assert.rejects(pending, { name: 'AbortError' })
   assert.deepEqual(await call('archive', null), [])

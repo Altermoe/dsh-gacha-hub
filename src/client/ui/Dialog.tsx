@@ -16,12 +16,14 @@ export function Dialog({
   title,
   closeLabel,
   onClose,
+  onCloseAutoFocus,
   children,
 }: {
   open: boolean
   title: string
   closeLabel: string
   onClose: () => void
+  onCloseAutoFocus: (event: Event) => void
   children: ReactNode
 }) {
   const content = useRef<HTMLDivElement>(null)
@@ -59,6 +61,7 @@ export function Dialog({
             event.preventDefault()
             if (!focusFirstControl()) content.current?.focus()
           }}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           <header className="gh-dialog-head">
             <DialogPrimitive.Title className="gh-dialog-title">{title}</DialogPrimitive.Title>

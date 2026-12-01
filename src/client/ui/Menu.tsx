@@ -36,6 +36,20 @@ export function MenuLabel({ children }: { children: ReactNode }) {
   return <DropdownMenu.Label className="gh-menu-label">{children}</DropdownMenu.Label>
 }
 
+export function MenuItem({
+  children,
+  disabled = false,
+}: {
+  children: ReactNode
+  disabled?: boolean
+}) {
+  return (
+    <DropdownMenu.Item className="gh-menu-item" disabled={disabled}>
+      {children}
+    </DropdownMenu.Item>
+  )
+}
+
 export function MenuRadioGroup({
   value,
   onChange,

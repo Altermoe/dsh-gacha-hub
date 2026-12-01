@@ -42,18 +42,12 @@ export function createArchiveStore(table: AccountTable) {
   return {
     list: () => Array.from(table.entries(), ([, account]) => account),
     get: (id: AccountId) => table.get(id),
-    merge(
-      game: Game,
-      incoming: AccountHistory,
-      player: string,
-      signal: AbortSignal,
-      lastSync?: string,
-    ) {
+    merge(game: Game, incoming: AccountHistory, player: string, signal: AbortSignal) {
       return write(signal, async () => {
         const id = accountId(game, incoming.uid)
         const existing = table.get(id)
         const { fresh, added, duplicates } = compareDraws(existing?.records ?? [], incoming.records)
-        if (existing && !added && !lastSync) return { account: existing, added, duplicates }
+        if (existing && !added) return { added, duplicates }
 
         const lang = existing?.records.length ? existing.lang : incoming.lang
         const account: Account = {
@@ -64,11 +58,11 @@ export function createArchiveStore(table: AccountTable) {
           alias: existing?.alias ?? '',
           timezone: existing?.timezone ?? incoming.timezone,
           lang: added && lang !== incoming.lang ? undefined : lang,
-          lastSync: lastSync ?? existing?.lastSync,
+          lastSync: existing?.lastSync,
           records: [...(existing?.records ?? []), ...fresh],
         }
         await table.put(id, account)
-        return { account, added, duplicates }
+        return { added, duplicates }
       })
     },
     edit(changes: AccountEdit, signal: AbortSignal) {

@@ -2,9 +2,8 @@
 
 一个聚合的抽卡二游可视化统计面板，以 DeepSeek Harness（DSH）插件的形式运行。
 
-Gacha Hub 在 DSH Web 右侧面板同步原神和崩坏：星穹铁道（崩铁）的抽卡历史。两款游戏都使用
-游戏生成的历史链接鉴权，首次同步时根据游戏接口返回的 UID 建档。抽卡记录、账号别名和玩家归属
-由 DSH Host 保存，重新打开面板后仍可查看。顶部操作栏也可导入和导出 UIGF 文件。
+Gacha Hub 在 DSH Web 右侧面板管理原神和崩坏：星穹铁道（崩铁）的抽卡历史，支持导入和导出
+UIGF 文件。抽卡记录、账号别名和玩家归属由 DSH Host 保存，重新打开面板后仍可查看。
 
 ## 项目目标
 
@@ -56,7 +55,7 @@ pnpm run check
 ├── docs/                  # 架构和提交规范
 ├── locale/                # 插件元数据和面板的中英文文案
 ├── scripts/               # 本地开发辅助脚本
-├── src/                   # Host 同步与存档、Client 面板
+├── src/                   # Host 存档与文件处理、Client 面板
 ├── tests/                 # Node.js 单元测试
 ├── commitlint.config.ts   # Gitmoji + Conventional Commits 校验
 ├── cordis.patch.yml       # DSH 插件装载声明
@@ -93,14 +92,12 @@ dsh plugin --profile web add "link:$PWD"
 
 打开一个会话，展开右侧边栏，在开始页或**更多工具**中选择 **Gacha Hub**。
 
-1. 从左侧进入**原神**或**崩铁**。在游戏中打开祈愿历史或跃迁记录，取得包含 `authkey` 的完整链接。
-   可参考对应导出工具的链接获取说明。[原神](https://github.com/sunfkny/genshin-gacha-export) · [崩铁](https://github.com/biuuu/star-rail-warp-export)
-2. 点击**同步**，粘贴历史链接，点击**开始同步**。国服和国际服各使用对应的历史接口。同步完成后，
-   面板打开识别到的账号并显示新增抽数和重复数。链接过期时，从游戏重新获取。
-3. 也可在对应游戏页选择**导入**，打开 UIGF 4.0–4.2 JSON 文件并确认要写入的 UID。**导出**按所选账号
-   下载完整的 UIGF v4.2 历史。可在**账号管理**填写别名和玩家名，留空玩家名时归入「我」。[UIGF 规范](https://uigf.org/zh/standards/uigf.html)
+1. 从左侧进入**原神**或**崩铁**，点击**导入**，打开 UIGF 4.0–4.2 JSON 文件并确认要写入的 UID。
+   导入时按原始记录 ID 去重。**导出**按所选账号下载完整的 UIGF v4.2 历史。[UIGF 规范](https://uigf.org/zh/standards/uigf.html)
+2. 在**账号管理器**编辑已有账号的别名和玩家名。留空玩家名时归入「我」。顶部**添加账号**菜单
+   展示添加 cookie、扫码登录和验证码登录三个占位项。
 
-同步会读取游戏接口当时可查询的历史，并按原始记录 ID 去重。历史链接只用于当次同步。
+操作栏的**增量刷新**和**全量刷新**待账号登录接入后开放。
 DSH Web 的 `connection`、`webServer` 和 `storageDomain` 服务为面板提供传输和存档。
 
 ### 热更新开发
@@ -143,8 +140,8 @@ checkout 调整：
 
 ## 米游社请求服务
 
-Host 使用 `dsh-gacha-hub/mihoyo` 的 `createMihoyoService` 请求历史接口。该模块也保留了原神国服的
-米游社扫码和角色授权接口，App 请求头由调用方提供。当前面板使用游戏历史链接同步。
+`dsh-gacha-hub/mihoyo` 导出 `createMihoyoService`，提供历史请求、原神国服米游社扫码和角色授权接口。
+App 请求头由调用方提供。
 
 ## 提交规范
 

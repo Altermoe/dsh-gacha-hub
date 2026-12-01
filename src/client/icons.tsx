@@ -33,7 +33,16 @@ export function PlayerIcon({ className }: { className?: string | undefined }) {
   )
 }
 
-export function SyncIcon({ className }: { className?: string | undefined }) {
+export function IncrementalRefreshIcon({ className }: { className?: string | undefined }) {
+  return (
+    <Svg className={className}>
+      <path d="M12.6 6.4a5 5 0 1 0-6.1 6.1" />
+      <path d="M12.6 3.4v3h-3M11.5 9.5v4M9.5 11.5h4" />
+    </Svg>
+  )
+}
+
+export function FullRefreshIcon({ className }: { className?: string | undefined }) {
   return (
     <Svg className={className}>
       <path d="M13 6.2A5.3 5.3 0 0 0 3.7 5.1L2.6 6.3" />

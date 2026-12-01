@@ -2,7 +2,6 @@ import { z } from 'zod'
 import { accountId, compareDraws } from '../archive.js'
 import { GachaError, type ErrorCode, type HubEndpoints } from '../bridge.js'
 import type { ArchiveStore } from './archive-store.js'
-import type { HistoryReader } from './history.js'
 import { accountIdSchema, gameSchema, profileNameSchema, uidSchema } from './records.js'
 import { exportUigf, readUigf } from './uigf.js'
 
@@ -21,17 +20,6 @@ const handlers = {
   archive: {
     schema: z.null(),
     run: (_input, store) => store.list(),
-  },
-  sync: {
-    schema: z.object({ game: gameSchema, link: z.string(), player: profileNameSchema }),
-    async run({ game, link, player }, store, signal, readHistory) {
-      const history = await readHistory(game, link, signal).catch((error: unknown) => {
-        if (error instanceof GachaError) throw error
-        signal.throwIfAborted()
-        throw new GachaError('sync-failed')
-      })
-      return store.merge(game, history, player, signal, new Date().toISOString())
-    },
   },
   'preview-import': {
     schema: fileRequest,
@@ -92,7 +80,6 @@ const handlers = {
       input: HubEndpoints[K]['input'],
       store: ArchiveStore,
       signal: AbortSignal,
-      readHistory: HistoryReader,
     ) => HubEndpoints[K]['output'] | Promise<HubEndpoints[K]['output']>
   }
 }
@@ -106,7 +93,6 @@ async function dispatch<K extends keyof HubEndpoints>(
   payload: unknown,
   store: ArchiveStore,
   signal: AbortSignal,
-  readHistory: HistoryReader,
 ) {
   const schema = handlers[endpoint].schema as z.ZodType<HubEndpoints[K]['input']>
   const parsed = schema.safeParse(payload)
@@ -115,16 +101,11 @@ async function dispatch<K extends keyof HubEndpoints>(
     input: HubEndpoints[K]['input'],
     store: ArchiveStore,
     signal: AbortSignal,
-    read: HistoryReader,
   ) => unknown
-  return run(parsed.data, store, signal, readHistory)
+  return run(parsed.data, store, signal)
 }
 
-export function createHubHandler(
-  archive: Promise<ArchiveStore>,
-  readHistory: HistoryReader,
-  lifetime: AbortSignal,
-): Handler {
+export function createHubHandler(archive: Promise<ArchiveStore>, lifetime: AbortSignal): Handler {
   return async (endpoint, payload, transport, peer) => {
     if (peer.principal.kind !== 'owner') return failure('unavailable')
     if (!Object.hasOwn(handlers, endpoint)) return failure('invalid-request')
@@ -133,13 +114,7 @@ export function createHubHandler(
       signal.throwIfAborted()
       const store = await archive
       signal.throwIfAborted()
-      const value = await dispatch(
-        endpoint as keyof HubEndpoints,
-        payload,
-        store,
-        signal,
-        readHistory,
-      )
+      const value = await dispatch(endpoint as keyof HubEndpoints, payload, store, signal)
       return { ok: true, value }
     } catch (error) {
       if (signal.aborted) return failure('unavailable')

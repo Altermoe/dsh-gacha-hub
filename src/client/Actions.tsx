@@ -17,8 +17,10 @@ import {
   playerName,
   type Translate,
 } from './copy.js'
+import { ChevronDownIcon } from './icons.js'
 import { Button } from './ui/Button.js'
 import { Checkbox } from './ui/Checkbox.js'
+import { Menu, MenuItem, MenuLabel } from './ui/Menu.js'
 import { Select } from './ui/Select.js'
 import { TextField } from './ui/TextField.js'
 
@@ -363,9 +365,24 @@ export function AccountManager({
   accounts: readonly Account[]
   onSave: (account: Account) => void
 }) {
-  if (!accounts.length) return <p>{t('account.none')}</p>
   return (
     <div className="gh-account-list">
+      <div className="gh-toolbar">
+        <Menu
+          trigger={
+            <Button variant="primary">
+              {t('account.add')}
+              <ChevronDownIcon className="size-3 shrink-0" />
+            </Button>
+          }
+        >
+          <MenuLabel>{t('account.add.methods')}</MenuLabel>
+          <MenuItem disabled>{t('account.add.cookie')}</MenuItem>
+          <MenuItem disabled>{t('account.add.qr')}</MenuItem>
+          <MenuItem disabled>{t('account.add.code')}</MenuItem>
+        </Menu>
+      </div>
+      {accounts.length === 0 && <p className="gh-muted">{t('account.none')}</p>}
       {games.map((game) => {
         const group = accounts.filter((account) => account.game === game)
         if (!group.length) return null
