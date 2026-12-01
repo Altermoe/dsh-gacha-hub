@@ -32,7 +32,7 @@
   ],
   "engines": {
     "node": ">=24.22.3",
-    "dsh": "^0.2.3-alpha.2"
+    "dsh": "^0.2.2-rc.5 || ^0.2.3-alpha.2"
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json && vite build",
@@ -79,7 +79,7 @@
     "vite": "8.3.8",
     "yaml": "2.9.1"
   },
-  "packageManager": "pnpm@11.28.5",
+  "packageManager": "pnpm@12.16.1",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

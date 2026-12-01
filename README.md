@@ -20,8 +20,8 @@ Gacha Hub 在 DSH Web 右侧面板同步原神和崩坏：星穹铁道（崩铁�
 ## 环境要求
 
 - Node.js 24.22.3 或更高版本
-- pnpm 11.28.5（见 `packageManager` 字段）
-- DSH `^0.2.3-alpha.2`
+- pnpm 12.16.1（见 `packageManager` 字段）
+- DSH `^0.2.2-rc.5 || ^0.2.3-alpha.2`
 
 ## 快速开始
 
