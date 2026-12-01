@@ -1,11 +1,9 @@
 import { createAlova, type AlovaRequestAdapter } from 'alova'
 import adapterFetch, { type FetchRequestInit } from 'alova/fetch'
-import { historyUrl, type HistoryAccess } from './history-source.js'
+import { privateHistory, type MihoyoHistoryService } from './history-source.js'
 
 const passport = 'https://passport-api.mihoyo.com/account/ma-cn-passport/app'
 const roleList = 'https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken'
-const wishAuthorization = 'https://api-takumi.mihoyo.com/binding/api/genAuthKey'
-const wishHistory = 'https://public-operation-hk4e.mihoyo.com/gacha_info/api/getGachaLog'
 const noPersistentCache = { get: () => undefined, set() {}, remove() {}, clear() {} }
 
 export interface MihoyoAppRequest {
@@ -146,21 +144,6 @@ function readRole(value: unknown): MiyousheRole {
   }
 }
 
-function readWishRecord(value: unknown): GenshinWishRecord {
-  const record = object(value)
-  return {
-    uid: uid(record.uid),
-    id: uid(record.id),
-    gachaType: string(record.gacha_type),
-    itemId: string(record.item_id, true),
-    name: string(record.name),
-    itemType: string(record.item_type),
-    rankType: string(record.rank_type),
-    time: string(record.time),
-    count: string(record.count),
-  }
-}
-
 /** Creates a Host-side request service. Each call carries only its own credentials. */
 export function createMihoyoService({
   appHeaders,
@@ -235,15 +218,18 @@ export function createMihoyoService({
     return alova.Post(url, body, { headers, signal: signal ?? null, transform })
   }
 
+  let history: MihoyoHistoryService | undefined
+  function getHistory() {
+    return (history ??= privateHistory().createHistoryService({
+      fetch: fetchRequest,
+      error: (kind, code) => new MihoyoRequestError(kind, code),
+      headersFor: (request, cookies) => headersFor(request, cookie(cookies)),
+    }))
+  }
+
   return {
-    async getHistoryPage(
-      access: HistoryAccess,
-      pool: string,
-      endId: string,
-      page: number,
-      signal: AbortSignal,
-    ): Promise<Record<string, unknown>> {
-      return alova.Get(historyUrl(access, pool, endId, page), { signal, transform: object })
+    async getHistoryPage(...args: Parameters<MihoyoHistoryService['getHistoryPage']>) {
+      return getHistory().getHistoryPage(...args)
     },
     createQrLogin(signal?: AbortSignal) {
       return postApp(
@@ -269,51 +255,12 @@ export function createMihoyoService({
       })
     },
     async createGenshinWishAccess(
-      session: MiyousheSession,
-      role: Pick<MiyousheRole, 'gameBiz' | 'uid' | 'region'>,
-      signal?: AbortSignal,
-    ): Promise<GenshinWishAccess> {
-      if (role.gameBiz !== 'hk4e_cn') throw new MihoyoRequestError('unsupported-game')
-      return postApp(
-        wishAuthorization,
-        {
-          auth_appid: 'webview_gacha',
-          game_biz: role.gameBiz,
-          game_uid: role.uid,
-          region: role.region,
-        },
-        (value) => {
-          const data = object(value)
-          return {
-            authKey: string(data.authkey),
-            authKeyVersion: integer(data.authkey_ver ?? 1),
-            signType: integer(data.sign_type ?? 2),
-          }
-        },
-        signal,
-        cookie({ stoken: session.stoken, mid: session.mid }),
-      )
+      ...args: Parameters<MihoyoHistoryService['createGenshinWishAccess']>
+    ) {
+      return getHistory().createGenshinWishAccess(...args)
     },
-    async getGenshinWishPage(
-      access: GenshinWishAccess,
-      pool: GenshinWishPool,
-      endId = '0',
-      signal?: AbortSignal,
-    ): Promise<GenshinWishRecord[]> {
-      const params = new URLSearchParams({
-        auth_appid: 'webview_gacha',
-        authkey: access.authKey,
-        authkey_ver: String(access.authKeyVersion),
-        sign_type: String(access.signType),
-        lang: 'zh-cn',
-        gacha_type: pool,
-        size: '20',
-        end_id: endId,
-      })
-      return alova.Get(`${wishHistory}?${params}`, {
-        signal: signal ?? null,
-        transform: (value) => list(object(value).list).map(readWishRecord),
-      })
+    async getGenshinWishPage(...args: Parameters<MihoyoHistoryService['getGenshinWishPage']>) {
+      return getHistory().getGenshinWishPage(...args)
     },
   }
 }

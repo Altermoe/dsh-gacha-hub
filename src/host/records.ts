@@ -80,6 +80,7 @@ export const accountSchema = z
     player: profileNameSchema,
     alias: profileNameSchema,
     lastSync: z.iso.datetime().optional(),
+    historyHeads: z.record(z.string(), recordFields.id).optional(),
     records: z.array(recordSchema),
   })
   .refine(

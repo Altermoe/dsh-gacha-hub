@@ -435,6 +435,9 @@ export function AccountManager({
           }
         >
           <MenuLabel>{t('account.add.methods')}</MenuLabel>
+          {methods?.includes('shared') && (
+            <MenuItem onSelect={() => setMethod('shared')}>{t(loginMethodLabels.shared)}</MenuItem>
+          )}
           {(['cookie', 'qr', 'sms'] as const).map((choice) => (
             <MenuItem
               key={choice}

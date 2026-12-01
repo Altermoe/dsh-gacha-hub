@@ -1,16 +1,27 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { accountId } from '../archive.js'
+import { accountId, type Account } from '../archive.js'
 import { GachaError } from '../bridge.js'
 import {
   loginMethods,
   type LoginMethod,
   type LoginProgress,
   type LoginRequest,
+  type LoginRole,
   type LoginStart,
+  type LoginState,
 } from '../login.js'
 import type { Game } from '../preferences.js'
 import type { ArchiveStore } from './archive-store.js'
+import {
+  grantSchema,
+  roleSchema,
+  saveGrant,
+  storedGrants,
+  verifiedRoles,
+  type HostCredentials,
+  type PublisherGrant,
+} from './credentials.js'
 import type { LoginProvider, ProviderStep } from './login-provider.js'
 import { gameSchema, profileNameSchema, uidSchema } from './records.js'
 
@@ -46,6 +57,7 @@ export const loginRequestSchema = z.union([
   z.object({ ...loginStart, method: z.literal('qr') }),
   z.object({ ...loginStart, method: z.literal('sms'), phone }),
   z.object({ ...loginStart, method: z.literal('cookie'), cookie }),
+  z.object({ action: z.literal('shared'), game: gameSchema.optional() }),
   z.object({ action: z.literal('poll'), id: flowId }),
   z.object({
     action: z.literal('verify'),
@@ -74,18 +86,11 @@ const challenge = z.discriminatedUnion('version', [
   z.object({ version: z.literal(3), id: opaque, challenge: opaque }),
   z.object({ version: z.literal(4), id: opaque, riskType: opaque, sessionId: opaque }),
 ])
-const role = z.object({
-  game: gameSchema,
-  uid: uidSchema,
-  region: z.string().min(1).max(64),
-  regionName: z.string().max(128),
-  nickname: z.string().max(128),
-})
 const state = z.discriminatedUnion('status', [
   z.object({ status: z.literal('qr'), url: qrUrl, scanned: z.boolean() }),
   z.object({ status: z.literal('sms') }),
   z.object({ status: z.literal('challenge'), challenge }),
-  z.object({ status: z.literal('roles'), roles: z.array(role).max(64) }),
+  z.object({ status: z.literal('roles'), roles: z.array(roleSchema).max(64) }),
 ])
 
 const continuationAction = { qr: 'poll', sms: 'verify', challenge: 'challenge' } as const
@@ -101,11 +106,22 @@ const flowLimit = 16
 const smsInterval = 30_000
 const pollInterval = 1_000
 
+type RolesView = Extract<LoginState, { status: 'roles' }>
+type HostStep =
+  | Extract<ProviderStep, { resume: unknown }>
+  | { view: RolesView; grant?: PublisherGrant }
+
+function rolesForGame(all: readonly LoginRole[], game?: Game): RolesView {
+  const roles = game === undefined ? all : all.filter((role) => role.game === game)
+  if (!roles.length) throw new GachaError('no-account')
+  return { status: 'roles', roles }
+}
+
 interface Flow {
   game: Game | undefined
   controller: AbortController
   timeout: NodeJS.Timeout
-  step?: ProviderStep
+  step?: HostStep
   busy: boolean
   pollAfter: number
 }
@@ -114,17 +130,20 @@ async function requestStep(
   request: () => Promise<ProviderStep>,
   signal: AbortSignal,
   game: Game | undefined,
-): Promise<ProviderStep> {
+): Promise<HostStep> {
   try {
     signal.throwIfAborted()
     const step = await request()
     signal.throwIfAborted()
     const view = state.parse(step.view)
     if (view.status === 'roles') {
-      const roles =
-        game === undefined ? view.roles : view.roles.filter((role) => role.game === game)
-      if (!roles.length) throw new GachaError('no-account')
-      return { view: { status: 'roles', roles } }
+      const scoped = rolesForGame(view.roles, game)
+      const grant = grantSchema.parse({
+        publisher: 'miyoushe',
+        session: 'session' in step ? step.session : undefined,
+        roles: view.roles,
+      })
+      return { view: scoped, grant }
     }
     if ('resume' in step && typeof step.resume === 'function') {
       return { view, resume: step.resume.bind(step) }
@@ -143,6 +162,7 @@ async function requestStep(
 export function createLoginHandler(
   provider: Promise<LoginProvider | undefined>,
   lifetime: AbortSignal,
+  credentials?: HostCredentials,
 ) {
   const ready = provider.catch(() => undefined)
   const flows = new Map<string, Flow>()
@@ -158,12 +178,15 @@ export function createLoginHandler(
 
   lifetime.addEventListener('abort', () => flows.forEach((_flow, id) => finish(id)), { once: true })
 
-  async function start(input: LoginStart, signal: AbortSignal): Promise<LoginProgress> {
+  async function start(
+    input: LoginStart | Extract<LoginRequest, { action: 'shared' }>,
+    signal: AbortSignal,
+  ): Promise<LoginProgress> {
     const adapter = await ready
     signal.throwIfAborted()
-    if (!adapter) throw new GachaError('login-unavailable')
+    if (!adapter || !credentials) throw new GachaError('login-unavailable')
     if (flows.size >= flowLimit) throw new GachaError('rate-limit')
-    if (input.method === 'sms') {
+    if (input.action === 'start' && input.method === 'sms') {
       const now = performance.now()
       if (now < smsAfter) throw new GachaError('rate-limit')
       smsAfter = now + smsInterval
@@ -180,7 +203,18 @@ export function createLoginHandler(
     flows.set(id, flow)
     const operation = AbortSignal.any([signal, flow.controller.signal])
     try {
-      flow.step = await requestStep(() => adapter.start(input, operation), operation, flow.game)
+      if (input.action === 'shared') {
+        const authorized = await verifiedRoles(
+          credentials,
+          operation,
+          adapter.listRoles?.bind(adapter),
+          input.game,
+        )
+        const roles = Array.from(authorized.values(), ({ role }) => role)
+        flow.step = { view: rolesForGame(roles) }
+      } else {
+        flow.step = await requestStep(() => adapter.start(input, operation), operation, flow.game)
+      }
       operation.throwIfAborted()
       return { ...flow.step.view, id }
     } catch (error) {
@@ -191,7 +225,28 @@ export function createLoginHandler(
 
   return {
     async methods(): Promise<readonly LoginMethod[]> {
-      return (await ready) && !lifetime.aborted ? loginMethods : []
+      if (!(await ready) || lifetime.aborted || !credentials) return []
+      return (await storedGrants(credentials, lifetime)).length
+        ? ['shared', ...loginMethods]
+        : loginMethods
+    },
+    async refreshAccounts(store: ArchiveStore) {
+      if (!(await ready)?.openHistory || lifetime.aborted || !credentials) return []
+      const authorized = await verifiedRoles(credentials, lifetime)
+      return store
+        .list()
+        .map(({ id }) => id)
+        .filter((id) => authorized.has(id))
+    },
+    async openHistory(account: Account, signal: AbortSignal) {
+      const adapter = await ready
+      if (!credentials || !adapter?.openHistory) throw new GachaError('login-unavailable')
+      const verified = (await verifiedRoles(credentials, signal)).get(
+        accountId(account.game, account.uid),
+      )
+      if (!verified) throw new GachaError('invalid-credentials')
+      signal.throwIfAborted()
+      return adapter.openHistory(verified.session, verified.role, signal)
     },
     async run(
       input: LoginRequest,
@@ -200,7 +255,7 @@ export function createLoginHandler(
     ): Promise<LoginProgress> {
       const signal = AbortSignal.any([transport, lifetime])
       signal.throwIfAborted()
-      if (input.action === 'start') return start(input, signal)
+      if (input.action === 'start' || input.action === 'shared') return start(input, signal)
       const { id } = input
       if (input.action === 'cancel') {
         finish(id)
@@ -217,10 +272,16 @@ export function createLoginHandler(
         if (input.action === 'save') {
           const { game, uid, player } = input
           if (
-            step.view.status !== 'roles' ||
+            'resume' in step ||
             !step.view.roles.some((role) => role.game === game && role.uid === uid)
           ) {
             throw new GachaError('invalid-request')
+          }
+          if (!credentials) throw new GachaError('login-unavailable')
+          if (step.grant) {
+            await saveGrant(credentials, step.grant, operation)
+          } else if (!(await verifiedRoles(credentials, operation)).has(accountId(game, uid))) {
+            throw new GachaError('invalid-credentials')
           }
           await store.merge(game, { uid, timezone: 8, records: [] }, player, operation)
           const account = store.get(accountId(game, uid))

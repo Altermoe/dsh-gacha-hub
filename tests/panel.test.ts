@@ -8,6 +8,7 @@ import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/Actions.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { Panel } from '../src/client/Panel.js'
+import { RefreshForm } from '../src/client/RefreshPanel.js'
 import { games } from '../src/preferences.js'
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
@@ -15,7 +16,7 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/serve
 }
 const call: HubCall = async (endpoint) => assert.fail(`Unexpected RPC: ${endpoint}`)
 
-test('the toolbar exposes two disabled refresh controls instead of history-link sync', () => {
+test('both online refresh dialogs are accessible from the toolbar once the archive loads', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label) => dictionary[label]
     const buttons = renderToStaticMarkup(
@@ -27,10 +28,56 @@ test('the toolbar exposes two disabled refresh controls instead of history-link 
       const refresh = buttons.find((button) => button.includes(`aria-label="${t(label)}"`))
       assert.ok(refresh, `Missing toolbar control ${t(label)}`)
       assert.match(refresh, /\sdisabled=""/)
-      assert.ok(refresh.includes(`aria-description="${t('refresh.unavailable')}"`))
+      assert.match(refresh, /aria-haspopup="dialog"/)
     }
 
     assert.ok(buttons.every((button) => !/aria-label="(?:Sync|同步)(?:"| ·)/.test(button)))
+  }
+})
+
+test('refresh uses only signed-in roles in the visible scope and requires a choice for multiple roles', () => {
+  const accounts = games.map((game, i): Account => {
+    const uid = String(100000001 + i)
+    return { id: accountId(game, uid), game, uid, alias: '', player: '', timezone: 8, records: [] }
+  })
+  const [genshin, starRail] = accounts
+  assert.ok(genshin && starRail)
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (key, params) =>
+      dictionary[key].replace('{uid}', String(params?.uid ?? ''))
+    for (const mode of ['full', 'incremental'] as const) {
+      const render = (visible: Account[], eligible: Account[]) =>
+        renderToStaticMarkup(
+          createElement(RefreshForm, {
+            t,
+            call,
+            mode,
+            accounts: visible,
+            availableIds: eligible.map(({ id }) => id),
+            onManage: () => assert.fail(),
+            onComplete: () => assert.fail(),
+          }),
+        )
+
+      for (const html of [render([starRail], [genshin]), render([], accounts)]) {
+        assert.ok(html.includes(t('refresh.noAccounts')))
+        assert.ok(html.includes(t('account.manage')))
+        assert.doesNotMatch(html, /type="submit"/)
+      }
+      for (const html of [render([genshin], accounts), render(accounts, [genshin])]) {
+        assert.ok(html.includes(t('account.uid', { uid: genshin.uid })))
+        assert.ok(!html.includes(starRail.uid))
+        assert.ok(html.includes(t(`refresh.${mode}`)))
+        assert.ok(
+          html.includes(t(mode === 'full' ? 'refresh.fullHint' : 'refresh.incrementalHint')),
+        )
+        assert.doesNotMatch(html, /disabled|role="combobox"/)
+      }
+      const multiple = render(accounts, accounts)
+      assert.match(multiple, /role="combobox"/)
+      assert.ok(multiple.includes(t('account.login.rolePlaceholder')))
+      assert.match(multiple, /<button\b[^>]*type="submit"[^>]*disabled/)
+    }
   }
 })
 
@@ -105,7 +152,7 @@ test('each game account manager lists its own accounts, while overview lists bot
 test('login entry points present only the inputs needed to start their own flow', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label) => dictionary[label]
-    const renderLogin = (method: 'qr' | 'sms' | 'cookie') =>
+    const renderLogin = (method: 'qr' | 'sms' | 'cookie' | 'shared') =>
       renderToStaticMarkup(
         createElement(AccountLogin, {
           t,
@@ -132,5 +179,10 @@ test('login entry points present only the inputs needed to start their own flow'
     const qr = renderLogin('qr')
     assert.ok(qr.includes(t('account.login.qrStart')))
     assert.doesNotMatch(qr, /<input\b/)
+
+    const shared = renderLogin('shared')
+    assert.ok(shared.includes(t('account.add.shared')))
+    assert.doesNotMatch(shared, /<input\b/)
+    assert.ok(!shared.includes(t('account.login.qrStart')))
   }
 })

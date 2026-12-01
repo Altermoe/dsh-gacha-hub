@@ -27,6 +27,8 @@ export interface Account extends AccountHistory {
   player: string
   alias: string
   lastSync?: string | undefined
+  /** Newest record returned by each online pool query, including overlapping banners. */
+  historyHeads?: Record<string, string> | undefined
 }
 
 export type AccountEdit = Pick<Account, 'id' | 'alias' | 'player'>

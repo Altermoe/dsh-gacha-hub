@@ -1,22 +1,41 @@
 import { readFile } from 'node:fs/promises'
 import { GachaError, type ErrorCode } from '../bridge.js'
-import type { LoginContinuation, LoginStart, LoginState } from '../login.js'
-import { createMihoyoService } from './mihoyo.js'
+import type { LoginContinuation, LoginRole, LoginStart, LoginState } from '../login.js'
+import { createMihoyoService, type MiyousheSession } from './mihoyo.js'
 
 export type ProviderStep =
   | {
       view: Exclude<LoginState, { status: 'roles' }>
       resume(input: LoginContinuation, signal: AbortSignal): Promise<ProviderStep>
     }
-  | { view: Extract<LoginState, { status: 'roles' }> }
+  | { view: Extract<LoginState, { status: 'roles' }>; session?: MiyousheSession }
+
+export type HistoryPageReader = (
+  pool: string,
+  endId: string,
+  page: number,
+  signal: AbortSignal,
+) => Promise<Record<string, unknown>>
 
 export interface LoginProvider {
   start(input: LoginStart, signal: AbortSignal): Promise<ProviderStep>
+  listRoles?(session: MiyousheSession, signal: AbortSignal): Promise<readonly LoginRole[]>
+  openHistory?(
+    session: MiyousheSession,
+    role: LoginRole,
+    signal: AbortSignal,
+  ): Promise<HistoryPageReader>
 }
 
 type ProviderError = Extract<
   ErrorCode,
-  'login-failed' | 'login-expired' | 'invalid-credentials' | 'rate-limit' | 'no-account'
+  | 'login-failed'
+  | 'login-expired'
+  | 'invalid-credentials'
+  | 'rate-limit'
+  | 'no-account'
+  | 'expired-link'
+  | 'sync-failed'
 >
 
 interface ProviderModule {

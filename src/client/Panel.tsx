@@ -41,12 +41,20 @@ import {
   PlayerIcon,
 } from './icons.js'
 import { Button } from './ui/Button.js'
+import { RefreshPanel } from './RefreshPanel.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
 import { getActionGame, getDraws } from './view.js'
 
-type Action = 'import' | 'export' | 'accounts'
+const actionTitles = {
+  import: 'import.preview',
+  export: 'export.preview',
+  accounts: 'account.manage',
+  incremental: 'refresh.incremental',
+  full: 'refresh.full',
+} as const satisfies Record<string, Label>
+type Action = keyof typeof actionTitles
 
 const noSubscription = () => () => {}
 const noSnapshot = () => undefined
@@ -180,8 +188,7 @@ export function Panel({
     [loadArchive, rememberAccount],
   )
 
-  const actionTitle =
-    action === 'accounts' ? t('account.manage') : action ? t(`${action}.preview`) : ''
+  const refreshing = action === 'incremental' || action === 'full'
 
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
@@ -227,14 +234,16 @@ export function Panel({
           <ToolButton
             label={t('refresh.incremental')}
             icon={IncrementalRefreshIcon}
-            disabled
-            hint={t('refresh.unavailable')}
+            disabled={!archive}
+            active={action === 'incremental'}
+            onClick={(event) => openAction('incremental', event.currentTarget)}
           />
           <ToolButton
             label={t('refresh.full')}
             icon={FullRefreshIcon}
-            disabled
-            hint={t('refresh.unavailable')}
+            disabled={!archive}
+            active={action === 'full'}
+            onClick={(event) => openAction('full', event.currentTarget)}
           />
           <ToolButton
             label={t('import.short')}
@@ -420,7 +429,7 @@ export function Panel({
       {action !== null && (
         <Dialog
           open
-          title={actionTitle}
+          title={t(actionTitles[action])}
           closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
           onClose={closeAction}
           onCloseAutoFocus={(event) => {
@@ -442,6 +451,27 @@ export function Panel({
                 if (account.id === contextAccount?.id && view.player !== undefined) {
                   setView((before) => ({ ...before, player: account.player }))
                 }
+                loadArchive()
+              }}
+            />
+          ) : refreshing ? (
+            <RefreshPanel
+              t={t}
+              call={call}
+              mode={action}
+              accounts={visible}
+              onManage={() => setAction('accounts')}
+              onComplete={(account, { added, duplicates }) => {
+                setNotice({
+                  label: 'refresh.done',
+                  params: {
+                    game: pageName(t, account.game),
+                    uid: account.uid,
+                    added: formatCount(added),
+                    duplicates: formatCount(duplicates),
+                  },
+                })
+                closeAction()
                 loadArchive()
               }}
             />

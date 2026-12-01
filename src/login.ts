@@ -2,7 +2,7 @@ import type { Account } from './archive.js'
 import type { Game } from './preferences.js'
 
 export const loginMethods = ['qr', 'sms', 'cookie'] as const
-export type LoginMethod = (typeof loginMethods)[number]
+export type LoginMethod = (typeof loginMethods)[number] | 'shared'
 
 export interface LoginRole {
   game: Game
@@ -33,6 +33,7 @@ export type LoginContinuation =
 
 export type LoginRequest =
   | LoginStart
+  | { action: 'shared'; game?: Game | undefined }
   | (LoginContinuation & { id: string })
   | { action: 'cancel'; id: string }
   | { action: 'save'; id: string; game: Game; uid: string; player: string }

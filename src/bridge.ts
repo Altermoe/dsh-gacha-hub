@@ -51,8 +51,13 @@ export interface MergeResult {
   duplicates: number
 }
 
+export const refreshModes = ['incremental', 'full'] as const
+export type RefreshMode = (typeof refreshModes)[number]
+
 export interface HubEndpoints {
   archive: { input: null; output: readonly Account[] }
+  'refresh-accounts': { input: null; output: readonly AccountId[] }
+  refresh: { input: { id: AccountId; mode: RefreshMode }; output: MergeResult }
   'preview-import': {
     input: { game: Game; contents: string }
     output: { rows: ImportRow[]; otherGame: boolean }

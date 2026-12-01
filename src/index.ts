@@ -2,7 +2,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { channel } from './bridge.js'
 import { archiveDomain, createArchiveStore, type AccountTable } from './host/archive-store.js'
-import { createHubHandler, type Handler } from './host/hub.js'
+import type { HostCredentials } from './host/credentials.js'
+import { createHubHandler, type Handler, type OnlineSession } from './host/hub.js'
 import { createLoginHandler } from './host/login.js'
 import { loadLoginProvider } from './host/login-provider.js'
 import { defaultHistoryLimit, defaultPage, historyLimitRange, pages } from './preferences.js'
@@ -39,10 +40,20 @@ export function apply(ctx: Context): void {
     const lifetime = new AbortController()
     const domain = storageDomain.open(archiveDomain)
     const archive = domain.then((opened) => createArchiveStore(opened.table('accounts')))
-    const login = createLoginHandler(
-      loadLoginProvider().catch(() => undefined),
-      lifetime.signal,
-    )
+    let session: OnlineSession | undefined
+    scope.inject(['credentials'], (online) => {
+      const controller = new AbortController()
+      const signal = AbortSignal.any([lifetime.signal, controller.signal])
+      const { credentials } = online as Context & { credentials: HostCredentials }
+      const login = createLoginHandler(loadLoginProvider(), signal, credentials)
+      online.effect(() => {
+        session = { login, signal }
+        return () => {
+          controller.abort()
+          session = undefined
+        }
+      }, 'gacha-hub: authenticated requests')
+    })
     // The first RPC can arrive after the storage open has already settled.
     void archive.catch(() => undefined)
     scope.effect(
@@ -53,6 +64,9 @@ export function apply(ctx: Context): void {
       },
       'gacha-hub: archive',
     )
-    connection.rpc.handle(channel, createHubHandler(archive, lifetime.signal, login))
+    connection.rpc.handle(
+      channel,
+      createHubHandler(archive, lifetime.signal, () => session),
+    )
   })
 }

@@ -129,11 +129,11 @@ export function Panel() {
   assert.fail('Vite did not publish the updated linked Client bundle')
 })
 
-test('Vite dev denies direct and raw requests for private login source', async (t) => {
+test('Vite dev denies direct and raw requests for private login and history sources', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gacha-vite-private-'))
   const client = join(root, 'src/client')
   const privateDir = join(root, 'login/private')
-  const provider = join(privateDir, 'provider.mjs')
+  const privateFiles = ['provider.mjs', 'history.mjs', 'legacy-history.mjs']
   let vite: ViteDevServer | undefined
   t.after(async () => {
     await vite?.close()
@@ -142,7 +142,9 @@ test('Vite dev denies direct and raw requests for private login source', async (
   await Promise.all([mkdir(client, { recursive: true }), mkdir(privateDir, { recursive: true })])
   await Promise.all([
     writeFile(join(client, 'index.tsx'), 'export const fixture = "client"'),
-    writeFile(provider, 'export const fixture = "private"'),
+    ...privateFiles.map((file) =>
+      writeFile(join(privateDir, file), 'export const fixture = "private"'),
+    ),
   ])
   vite = await createServer({ root, configFile, logLevel: 'silent' })
   await vite.listen(0)
@@ -152,11 +154,12 @@ test('Vite dev denies direct and raw requests for private login source', async (
   const ordinary = await fetch(`${origin}/src/client/index.tsx`)
   await ordinary.body?.cancel()
   assert.equal(ordinary.status, 200)
-  for (const path of [
-    '/login/private/provider.mjs',
-    '/login/private/provider.mjs?raw',
-    `/@fs/${normalizePath(provider)}`,
-  ]) {
+  const paths = privateFiles.flatMap((file) => [
+    `/login/private/${file}`,
+    `/login/private/${file}?raw`,
+    `/@fs/${normalizePath(join(privateDir, file))}`,
+  ])
+  for (const path of paths) {
     const response = await fetch(`${origin}${path}`)
     await response.body?.cancel()
     assert.equal(response.status, 403, path)
@@ -185,7 +188,7 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   for (const name of ['client.js', 'client.js.map']) {
     assert.doesNotMatch(
       await readFile(join(output, name), 'utf8'),
-      /GITCRYPT|login\/private\/provider\.mjs|createLoginProvider/,
+      /GITCRYPT|login\/private\/|createLoginProvider|createOpenHistory/,
     )
   }
   // Utilities and the scoped normalize sheet are compiled into the bundle;

@@ -4,6 +4,7 @@ import test from 'node:test'
 import { accountId, type Account, type AccountId } from '../src/archive.js'
 import { GachaError } from '../src/bridge.js'
 import { createArchiveStore } from '../src/host/archive-store.js'
+import { saveGrant, type CredentialRecord, type HostCredentials } from '../src/host/credentials.js'
 import { createLoginHandler, loginRequestSchema } from '../src/host/login.js'
 import type { LoginProvider, ProviderStep } from '../src/host/login-provider.js'
 import type { LoginRequest, LoginRole } from '../src/login.js'
@@ -17,9 +18,27 @@ const role: LoginRole = {
   nickname: 'Fixture role',
 }
 const qr = { status: 'qr', url: 'https://user.mihoyo.com/fixture', scanned: false } as const
-const roles = { view: { status: 'roles', roles: [role] } } as const
+const session = { aid: '10', mid: 'fixture-mid', stoken: 'fixture-token' }
+const roles = { view: { status: 'roles', roles: [role] }, session } as const
 
-function fixture(provider?: LoginProvider, initial?: Account) {
+function memoryCredentials(): HostCredentials {
+  const data = new Map<string, CredentialRecord>()
+  return {
+    async listRecords() {
+      return Array.from(data, ([key, { kind }]) => ({ key, kind }))
+    },
+    async readRecord(key) {
+      return data.get(key)
+    },
+    async modifyRecord(key, mutate) {
+      const record = await mutate(data.get(key))
+      if (record) data.set(key, record)
+      return data.get(key)
+    },
+  }
+}
+
+function fixture(provider?: LoginProvider, initial?: Account, credentials = memoryCredentials()) {
   const data = new Map<AccountId, Account>(initial ? [[initial.id, initial]] : [])
   const store = createArchiveStore({
     entries: () => data.entries(),
@@ -29,10 +48,10 @@ function fixture(provider?: LoginProvider, initial?: Account) {
     },
   })
   const lifetime = new AbortController()
-  const login = createLoginHandler(Promise.resolve(provider), lifetime.signal)
+  const login = createLoginHandler(Promise.resolve(provider), lifetime.signal, credentials)
   const request = (input: LoginRequest, signal = new AbortController().signal) =>
     login.run(loginRequestSchema.parse(input), store, signal)
-  return { request, login, store, lifetime }
+  return { request, login, store, lifetime, credentials }
 }
 
 test('validates credential inputs and leaves login unavailable without an adapter', async () => {
@@ -73,7 +92,7 @@ test('only verified role IDs can save and existing archives keep their fields', 
         roles: [{ ...role, stoken: secret }],
         cookie: secret,
       } as const
-      return { view }
+      return { view, session }
     },
   }
   const { request, login, store, lifetime } = fixture(provider, existing)
@@ -99,7 +118,7 @@ test('only verified role IDs can save and existing archives keep their fields', 
 
 test('limits immediate and resumed login roles to the originating game', async (t) => {
   const railRole: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
-  const bothRoles = { view: { status: 'roles', roles: [role, railRole] } } as const
+  const bothRoles = { view: { status: 'roles', roles: [role, railRole] }, session } as const
   const { request, store, lifetime } = fixture({
     async start(input) {
       if (input.method === 'cookie') return bothRoles
@@ -153,6 +172,254 @@ test('ends a game-scoped login when the user has roles only for another game', a
   await assert.rejects(request(poll), { code: 'no-account' })
   await assert.rejects(request(poll), { code: 'login-expired' })
   assert.deepEqual(store.list(), [])
+})
+
+test('shares a publisher grant across games and restarts and refreshes only its verified UIDs', async (t) => {
+  const rail: LoginRole = { ...role, uid: '88888', game: 'star-rail', region: 'prod_gf_cn' }
+  const other: LoginRole = { ...role, uid: rail.uid }
+  let loginCalls = 0
+  const provider: LoginProvider = {
+    async start() {
+      loginCalls++
+      return { ...roles, view: { status: 'roles', roles: [role, rail] } }
+    },
+    async openHistory(actualSession, actualRole) {
+      assert.deepEqual(actualSession, session)
+      assert.deepEqual(actualRole, rail)
+      return async () => ({ list: [] })
+    },
+  }
+  const first = fixture(provider)
+  t.after(() => first.lifetime.abort())
+  const progress = await first.request({ action: 'start', game: 'genshin', method: 'qr' })
+  assert.equal(progress.status, 'roles')
+  assert.deepEqual(progress.roles, [role])
+  assert.deepEqual(await first.credentials.listRecords(), [])
+  const save = { action: 'save', player: 'Owner' } as const
+  const saved = await first.request({ ...save, id: progress.id, game: role.game, uid: role.uid })
+  assert.equal(saved.status, 'saved')
+  assert.deepEqual(await first.credentials.listRecords(), [
+    { key: 'gacha-hub/miyoushe-10', kind: 'grant' },
+  ])
+  first.lifetime.abort()
+
+  const second = fixture(provider, saved.account, first.credentials)
+  t.after(() => second.lifetime.abort())
+  const signal = second.lifetime.signal
+  // Old and imported archives can already exist under another game's identical UID.
+  await second.store.merge(other.game, { uid: other.uid, timezone: 8, records: [] }, '', signal)
+  await second.store.merge(rail.game, { uid: rail.uid, timezone: 8, records: [] }, '', signal)
+  assert.deepEqual(await second.login.refreshAccounts(second.store), [
+    saved.account.id,
+    accountId(rail.game, rail.uid),
+  ])
+  assert.deepEqual(await second.login.methods(), ['shared', 'qr', 'sms', 'cookie'])
+  const shared = await second.request({ action: 'shared', game: 'star-rail' })
+  assert.equal(shared.status, 'roles')
+  assert.deepEqual(shared.roles, [rail])
+  assert.doesNotMatch(JSON.stringify(shared), /stoken|fixture-token|fixture-mid/)
+  await assert.rejects(
+    second.request({ ...save, id: shared.id, game: other.game, uid: other.uid }),
+    { code: 'invalid-request' },
+  )
+  const added = await second.request({ ...save, id: shared.id, game: rail.game, uid: rail.uid })
+  assert.equal(added.status, 'saved')
+  assert.equal(typeof (await second.login.openHistory(added.account, signal)), 'function')
+  const unverified = second.store.get(accountId(other.game, other.uid))
+  assert.ok(unverified)
+  await assert.rejects(second.login.openHistory(unverified, signal), {
+    code: 'invalid-credentials',
+  })
+  assert.doesNotMatch(JSON.stringify(second.store.list()), /stoken|fixture-token|fixture-mid/)
+  assert.equal(loginCalls, 1)
+})
+
+test('re-login replaces only this publisher identity and a previous shared picker cannot restore revoked roles', async (t) => {
+  const rail: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
+  const extraRole: LoginRole = { ...rail, uid: '88888' }
+  const separateAccount = { ...session, aid: '20', stoken: 'other-token' }
+  const replacement = { ...session, stoken: 'replacement' }
+  let terminal: ProviderStep = { ...roles, view: { status: 'roles', roles: [role, rail] } }
+  const calls: string[] = []
+  const { request, login, lifetime, credentials } = fixture({
+    async start() {
+      return terminal
+    },
+    async openHistory(grant) {
+      calls.push(grant.stoken)
+      return async () => ({ list: [] })
+    },
+  })
+  t.after(() => lifetime.abort())
+  const save = async (selected: LoginRole) => {
+    const progress = await request({ action: 'start', method: 'qr' })
+    assert.equal(progress.status, 'roles')
+    const saved = await request({
+      action: 'save',
+      id: progress.id,
+      game: selected.game,
+      uid: selected.uid,
+      player: '',
+    })
+    assert.equal(saved.status, 'saved')
+    return saved.account
+  }
+  const first = await save(role)
+  const pending = await request({ action: 'shared', game: 'star-rail' })
+  assert.equal(pending.status, 'roles')
+  terminal = { view: { status: 'roles', roles: [extraRole] }, session: separateAccount }
+  const second = await save(extraRole)
+  terminal = { ...roles, session: replacement }
+  await save(role)
+  await assert.rejects(
+    request({ action: 'save', id: pending.id, game: rail.game, uid: rail.uid, player: '' }),
+    { code: 'invalid-credentials' },
+  )
+  assert.equal((await credentials.listRecords()).length, 2)
+  await login.openHistory(first, lifetime.signal)
+  await login.openHistory(second, lifetime.signal)
+  assert.deepEqual(calls, [replacement.stoken, separateAccount.stoken])
+})
+
+test('saving credentials can be retried before the account is added; a missing Host store disables login', async (t) => {
+  const provider: LoginProvider = { start: async () => roles }
+  const credentials = memoryCredentials()
+  let writable = false
+  const { request, lifetime, store } = fixture(provider, undefined, {
+    ...credentials,
+    modifyRecord(key, mutate) {
+      if (!writable) throw new Error('store unavailable')
+      return credentials.modifyRecord(key, mutate)
+    },
+  })
+  t.after(() => lifetime.abort())
+  const start = { action: 'start', method: 'qr' } as const
+  const offline = createLoginHandler(Promise.resolve(provider), lifetime.signal)
+  assert.deepEqual(await offline.methods(), [])
+  await assert.rejects(offline.run(start, store, lifetime.signal), { code: 'login-unavailable' })
+  const flow = await request(start)
+  assert.equal(flow.status, 'roles')
+  const save = { action: 'save', id: flow.id, game: role.game, uid, player: '' } as const
+  await assert.rejects(request(save))
+  assert.deepEqual(store.list(), [])
+  writable = true
+  assert.equal((await request(save)).status, 'saved')
+})
+
+test('only reads its own publisher grants and leaves login available to repair an invalid grant', async (t) => {
+  const data = memoryCredentials()
+  const mismatch = { publisher: 'miyoushe', session: { ...session, aid: '99' }, roles: [role] }
+  await data.modifyRecord('another-plugin/store', async () => ({ kind: 'grant', payload: null }))
+  await data.modifyRecord('gacha-hub/miyoushe-10', async () => ({
+    kind: 'grant',
+    payload: mismatch,
+  }))
+  const credentials: HostCredentials = {
+    ...data,
+    readRecord(key) {
+      assert.equal(key, 'gacha-hub/miyoushe-10')
+      return data.readRecord(key)
+    },
+  }
+  const { request, login, lifetime } = fixture({ start: async () => roles }, undefined, credentials)
+  t.after(() => lifetime.abort())
+  assert.deepEqual(await login.methods(), ['qr', 'sms', 'cookie'])
+  await assert.rejects(request({ action: 'shared' }), { code: 'no-account' })
+  const progress = await request({ action: 'start', method: 'qr' })
+  assert.equal(progress.status, 'roles')
+  await request({ action: 'save', id: progress.id, game: role.game, uid: role.uid, player: '' })
+  assert.deepEqual(await login.methods(), ['shared', 'qr', 'sms', 'cookie'])
+})
+
+test('shared login discovers newly bound roles, including when a different publisher account has expired', async (t) => {
+  const data = memoryCredentials()
+  const healthy = { ...session, aid: '20' }
+  const rail: LoginRole = { ...role, uid: '555', game: 'star-rail', region: 'prod_gf_cn' }
+  let requests = 0
+  let writes = 0
+  const { request, login, store, lifetime } = fixture(
+    {
+      start: async () => assert.fail('shared login started a new sign-in'),
+      async listRoles(grant) {
+        requests++
+        if (grant.aid === session.aid) throw new GachaError('invalid-credentials')
+        return [role, rail]
+      },
+      openHistory: async () => async () => ({ list: [] }),
+    },
+    undefined,
+    {
+      ...data,
+      modifyRecord(key, mutate) {
+        writes++
+        return data.modifyRecord(key, mutate)
+      },
+    },
+  )
+  t.after(() => lifetime.abort())
+  await saveGrant(
+    data,
+    { publisher: 'miyoushe', session, roles: [{ ...role, uid: '777' }] },
+    lifetime.signal,
+  )
+  await saveGrant(data, { publisher: 'miyoushe', session: healthy, roles: [role] }, lifetime.signal)
+  await store.merge(rail.game, { uid: rail.uid, timezone: 8, records: [] }, '', lifetime.signal)
+  assert.deepEqual(await login.refreshAccounts(store), [])
+  assert.equal(requests, 0)
+  const first = await request({ action: 'shared', game: 'star-rail' })
+  assert.equal(first.status, 'roles')
+  assert.deepEqual(first.roles, [rail])
+  assert.deepEqual(await login.refreshAccounts(store), [accountId(rail.game, rail.uid)])
+  assert.equal(requests, 2)
+  assert.equal(writes, 2)
+  const second = await request({ action: 'shared' })
+  assert.equal(second.status, 'roles')
+  assert.deepEqual(second.roles, [role, rail])
+  assert.equal(writes, 2)
+})
+
+test('a delayed role lookup cannot overwrite a newer login or save roles after cancellation', async (t) => {
+  const data = memoryCredentials()
+  let waiting = Promise.withResolvers<void>()
+  let response = Promise.withResolvers<readonly LoginRole[]>()
+  const { request, lifetime } = fixture(
+    {
+      start: async () => roles,
+      listRoles() {
+        waiting.resolve()
+        return response.promise
+      },
+    },
+    undefined,
+    data,
+  )
+  t.after(() => lifetime.abort())
+  const initial = { publisher: 'miyoushe', session, roles: [role] } as const
+  await saveGrant(data, { ...initial, roles: [role] }, lifetime.signal)
+  const pending = request({ action: 'shared' })
+  await waiting.promise
+  const freshRole = { ...role, uid: '999' }
+  const current = {
+    ...initial,
+    session: { ...session, stoken: 'reauthenticated' },
+    roles: [freshRole],
+  }
+  await saveGrant(data, current, lifetime.signal)
+  response.resolve([{ ...role, uid: '333' }])
+  const shared = await pending
+  assert.equal(shared.status, 'roles')
+  assert.deepEqual(shared.roles, [freshRole])
+  const key = 'gacha-hub/miyoushe-10'
+  assert.deepEqual(await data.readRecord(key), { kind: 'grant', payload: current })
+  waiting = Promise.withResolvers<void>()
+  response = Promise.withResolvers<readonly LoginRole[]>()
+  const controller = new AbortController()
+  const cancelled = request({ action: 'shared' }, controller.signal)
+  await waiting.promise
+  controller.abort()
+  response.resolve([])
+  await assert.rejects(cancelled, { name: 'AbortError' })
+  assert.deepEqual(await data.readRecord(key), { kind: 'grant', payload: current })
 })
 
 test('only accepts the current SMS challenge and rate-limits sending more codes', async (t) => {

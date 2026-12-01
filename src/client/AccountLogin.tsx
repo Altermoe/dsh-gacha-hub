@@ -12,6 +12,7 @@ import { Select } from './ui/Select.js'
 import { TextField } from './ui/TextField.js'
 
 export const loginMethodLabels = {
+  shared: 'account.add.shared',
   qr: 'account.add.qr',
   sms: 'account.add.code',
   cookie: 'account.add.cookie',
@@ -41,7 +42,9 @@ export function AccountLogin({
 }) {
   const [progress, setProgress] = useState<LoginProgress>()
   const [error, setError] = useState<unknown>()
-  const [pending, setPending] = useState<LoginRequest['action']>()
+  const [pending, setPending] = useState<LoginRequest['action'] | undefined>(
+    method === 'shared' ? 'shared' : undefined,
+  )
   const [phone, setPhone] = useState('')
   const [code, setCode] = useState('')
   const [cookie, setCookie] = useState('')
@@ -61,35 +64,50 @@ export function AccountLogin({
     }
   }, [call])
 
-  const run = useCallback(
-    async (request: LoginRequest) => {
+  const requestLogin = useCallback(
+    (request: LoginRequest) => {
       const signal = startRequest()
-      setError(undefined)
-      setPending(request.action)
-      try {
-        const input =
-          request.action === 'start' && game !== undefined ? { ...request, game } : request
-        const result = await call('login', input, signal)
-        if (signal.aborted) return
-        session.current = 'id' in result ? result.id : undefined
-        if (result.status === 'roles') {
-          const roles =
-            game === undefined ? result.roles : result.roles.filter((role) => role.game === game)
-          const [onlyRole] = roles
-          setProgress({ ...result, roles })
-          setRoleId(roles.length === 1 && onlyRole ? roleKey(onlyRole) : undefined)
-        } else {
-          setProgress(result)
-        }
-        if (result.status === 'saved') onAdded(result.account)
-      } catch (cause) {
-        if (!signal.aborted) setError(cause)
-      } finally {
-        if (!signal.aborted) setPending(undefined)
-      }
+      const input =
+        (request.action === 'start' || request.action === 'shared') && game !== undefined
+          ? { ...request, game }
+          : request
+      return call('login', input, signal)
+        .then((result) => {
+          if (signal.aborted) return
+          session.current = 'id' in result ? result.id : undefined
+          if (result.status === 'roles') {
+            const roles =
+              game === undefined ? result.roles : result.roles.filter((role) => role.game === game)
+            const [onlyRole] = roles
+            setProgress({ ...result, roles })
+            setRoleId(roles.length === 1 && onlyRole ? roleKey(onlyRole) : undefined)
+          } else {
+            setProgress(result)
+          }
+          if (result.status === 'saved') onAdded(result.account)
+        })
+        .catch((cause: unknown) => {
+          if (!signal.aborted) setError(cause)
+        })
+        .finally(() => {
+          if (!signal.aborted) setPending(undefined)
+        })
     },
     [call, game, onAdded, startRequest],
   )
+
+  const run = useCallback(
+    (request: LoginRequest) => {
+      setError(undefined)
+      setPending(request.action)
+      return requestLogin(request)
+    },
+    [requestLogin],
+  )
+
+  useEffect(() => {
+    if (method === 'shared') void requestLogin({ action: 'shared' })
+  }, [method, requestLogin])
 
   useEffect(() => {
     if (progress?.status !== 'qr' || error !== undefined || busy) return
@@ -125,6 +143,14 @@ export function AccountLogin({
           {t('account.login.back')}
         </Button>
       </div>
+      {method !== 'shared' && !ended && progress === undefined && (
+        <p className="gh-muted">{t('account.login.shareHint')}</p>
+      )}
+      {method === 'shared' && error !== undefined && !ended && !progress && (
+        <Button className="justify-self-start" onClick={() => void run({ action: 'shared' })}>
+          {t('retry')}
+        </Button>
+      )}
       {progress === undefined && method === 'qr' && (
         <Button
           className="justify-self-start"
