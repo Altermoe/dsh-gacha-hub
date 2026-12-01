@@ -146,19 +146,26 @@ App 请求头由调用方提供。
 
 ### 加密登录适配器
 
-GitHub 和插件包包含 `login/miyoushe.v1.enc`。将配套的 32 字节原始密钥文件安全交给运行 DSH Host 的
-用户，并在 Host 进程环境中设置 `GACHA_HUB_LOGIN_KEY_FILE` 为文件的绝对路径。重启 Host 后打开账号管理器。
-未配置密钥或密钥与密文不匹配时，登录入口不可用，仍可使用 UIGF 导入、导出和账号编辑。
+`login/private/` 由 git-crypt 管理。解锁后的工作树保留可直接编辑的 Node ESM 源码，`git add` 会将文件
+加密后写入 Git 索引。公开包和未解锁的克隆可以使用 UIGF 导入、导出及账号编辑。要启用米游社登录，
+让 DSH Host 链接已解锁的仓库。Host 启动时直接加载工作树中的适配器。
 
-维护适配器时，将自包含的 Node ESM 实现和密钥保存在仓库外。对接契约见
-[`src/host/login-provider.ts`](src/host/login-provider.ts)。从仓库运行以下命令更新密文。首次使用时会创建
-限制为当前用户读写的密钥文件，后续使用同一路径会复用密钥。
+安装 [git-crypt](https://www.agwa.name/projects/git-crypt/)。从团队的密钥管理器取得本仓库的对称密钥，
+在权限受限的临时文件中提供给 `git-crypt unlock`。解锁后可删除临时文件，正常编辑、测试和提交。
 
 ```bash
-pnpm run login:encrypt /absolute/private/miyoushe.mjs /absolute/private/miyoushe.key
+git-crypt unlock /absolute/path/to/temporary-key
+pnpm run build
+pnpm run test:login-private
+git-crypt status -e
 ```
 
-随密文保留 [TeyvatGuide 的 MIT 许可](login/LICENSE.TeyvatGuide)。
+维护者可在已解锁的克隆中用 `git-crypt export-key` 将密钥导出到仓库外的权限受限临时文件，再放入团队
+指定的密钥管理器。普通 GitHub Actions 检查直接验证 Git blob 的加密格式。需要测试私有适配器时，可让
+受信的独立任务通过 [OIDC](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-cloud-providers) 从选定的密钥管理器临时取得密钥，解锁后运行私有测试。
+
+适配器对接契约见 [`src/host/login-provider.ts`](src/host/login-provider.ts)，版权及许可见
+[TeyvatGuide 的 MIT 许可](login/LICENSE.TeyvatGuide)。
 
 ## 提交规范
 

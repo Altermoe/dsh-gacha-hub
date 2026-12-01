@@ -1,1 +1,1 @@
-node_modules/.bin/lint-staged --concurrent false
+node_modules/.bin/lint-staged --concurrent false && node scripts/check-login-blobs.mjs

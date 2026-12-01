@@ -7,5 +7,13 @@
   "semi": false,
   "proseWrap": "preserve",
   "sortPackageJson": false,
-  "ignorePatterns": ["lib/", "coverage/", ".husky/_/", ".github/", ".vscode/", "*.tsbuildinfo"]
+  "ignorePatterns": [
+    "lib/",
+    "coverage/",
+    "login/private/",
+    ".husky/_/",
+    ".github/",
+    ".vscode/",
+    "*.tsbuildinfo"
+  ]
 }

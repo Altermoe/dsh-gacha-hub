@@ -3,4 +3,4 @@
 *.jpg binary
 *.jpeg binary
 *.webp binary
-/login/*.enc binary
+/login/private/** -text filter=git-crypt diff=git-crypt

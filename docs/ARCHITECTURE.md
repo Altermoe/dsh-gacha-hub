@@ -41,9 +41,9 @@ API 限于 UI 扩展点。某款游戏调整社区格式或卡池规则时，由
 挑战、登录状态或已验证的国服角色。用户选择角色后，Host 以游戏和完整 UID 创建或找到档案。登录、
 UIGF 导入和账号编辑共用串行写入队列，档案只保存游戏角色和抽卡记录等业务数据。两种在线刷新等待抽卡同步接入。
 
-`src/login.ts` 声明登录流程契约，`src/host/login-provider.ts` 对接私有适配器。仓库和插件包携带
-AES-256-GCM 密文，Host 从外部密钥文件验证、解密并在内存中加载实现。客户端 bundle 不需要密钥，
-构建、打包和测试也可在无密钥环境运行。
+`src/login.ts` 声明登录流程契约。`login/private/` 的实现和对应测试由 git-crypt 在 Git 索引和历史中加密，
+解锁后的工作树保留明文。`src/host/login-provider.ts` 直接从已解锁的 checkout 加载适配器，密钥由 Git 工具
+使用。公开包、Client bundle 和源映射均排除该目录。公开构建、打包和测试可在锁定的 checkout 中运行。
 
 ### 跨游戏统计
 

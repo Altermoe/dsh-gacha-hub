@@ -135,7 +135,22 @@ export default defineConfig({
   appType: 'custom',
   publicDir: false,
   oxc,
-  server: { host: '127.0.0.1', hmr: false },
+  server: {
+    host: '127.0.0.1',
+    hmr: false,
+    fs: {
+      // Vite replaces its default list when deny is set.
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        '**/login/private/**',
+      ],
+    },
+  },
   optimizeDeps: { noDiscovery: true },
   plugins: [unocss(), quietDirectives(), linkedClient()],
   build: clientBuild,

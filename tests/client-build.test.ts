@@ -6,7 +6,7 @@ import { setTimeout } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
-import { build, createServer, type ViteDevServer } from 'vite'
+import { build, createServer, normalizePath, type ViteDevServer } from 'vite'
 
 const configFile = fileURLToPath(new URL('../vite.config.mjs', import.meta.url))
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -117,6 +117,40 @@ export function Panel() {
   assert.fail('Vite did not publish the updated linked Client bundle')
 })
 
+test('Vite dev denies direct and raw requests for private login source', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gacha-vite-private-'))
+  const client = join(root, 'src/client')
+  const privateDir = join(root, 'login/private')
+  const provider = join(privateDir, 'provider.mjs')
+  let vite: ViteDevServer | undefined
+  t.after(async () => {
+    await vite?.close()
+    await rm(root, { recursive: true, force: true })
+  })
+  await Promise.all([mkdir(client, { recursive: true }), mkdir(privateDir, { recursive: true })])
+  await Promise.all([
+    writeFile(join(client, 'index.tsx'), 'export const fixture = "client"'),
+    writeFile(provider, 'export const fixture = "private"'),
+  ])
+  vite = await createServer({ root, configFile, logLevel: 'silent' })
+  await vite.listen(0)
+  const address = vite.httpServer?.address()
+  assert.ok(address && typeof address !== 'string')
+  const origin = `http://127.0.0.1:${address.port}`
+  const ordinary = await fetch(`${origin}/src/client/index.tsx`)
+  await ordinary.body?.cancel()
+  assert.equal(ordinary.status, 200)
+  for (const path of [
+    '/login/private/provider.mjs',
+    '/login/private/provider.mjs?raw',
+    `/@fs/${normalizePath(provider)}`,
+  ]) {
+    const response = await fetch(`${origin}${path}`)
+    await response.body?.cancel()
+    assert.equal(response.status, 403, path)
+  }
+})
+
 test('Client bundle requests only host platform modules and inlines its stylesheet', async (t) => {
   const output = await mkdtemp(join(tmpdir(), 'gacha-client-'))
   t.after(() => rm(output, { recursive: true, force: true }))
@@ -139,7 +173,7 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   for (const name of ['client.js', 'client.js.map']) {
     assert.doesNotMatch(
       await readFile(join(output, name), 'utf8'),
-      /GACHA_HUB_LOGIN_KEY_FILE|miyoushe\.v1\.enc|createLoginProvider/,
+      /GITCRYPT|login\/private\/provider\.mjs|createLoginProvider/,
     )
   }
   // Utilities and the scoped normalize sheet are compiled into the bundle;

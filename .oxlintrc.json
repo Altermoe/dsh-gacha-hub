@@ -4,5 +4,5 @@
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": ["lib/", "coverage/"]
+  "ignorePatterns": ["lib/", "coverage/", "login/private/"]
 }

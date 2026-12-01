@@ -1,38 +1,31 @@
 import assert from 'node:assert/strict'
-import { randomBytes } from 'node:crypto'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
-import { encryptLoginModule } from '../src/host/login-cipher.js'
 import { loadLoginProvider } from '../src/host/login-provider.js'
 
-const fixture = Buffer.from(`
+const fixture = `
   export function createLoginProvider({ fail }) {
     return { async start({ method }) {
       if (method !== 'qr') throw fail('invalid-credentials')
       return { view: { status: 'roles', roles: [] } }
     } }
   }
-`)
+`
 
-test('loads the authenticated adapter only when a matching Host key is configured', async (t) => {
+test('loads the Host adapter from an unlocked checkout and skips missing or locked files', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'gacha-hub-login-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
-  const artifact = pathToFileURL(join(dir, 'provider.enc'))
-  const keyFile = join(dir, 'key')
-  const key = randomBytes(32)
-  const envelope = encryptLoginModule(fixture, key)
-  assert.notDeepEqual(envelope, encryptLoginModule(fixture, key))
-  assert.equal(envelope.includes(Buffer.from('createLoginProvider')), false)
-  await writeFile(artifact, envelope)
-  assert.equal(await loadLoginProvider('', artifact), undefined)
-  await writeFile(keyFile, randomBytes(32))
-  await assert.rejects(loadLoginProvider(keyFile, artifact), { code: 'login-unavailable' })
+  const locked = pathToFileURL(join(dir, 'locked.mjs'))
+  const unlocked = pathToFileURL(join(dir, 'unlocked.mjs'))
+  assert.equal(await loadLoginProvider(locked), undefined)
+  await writeFile(locked, '\0GITCRYPT\0fixture ciphertext')
+  assert.equal(await loadLoginProvider(locked), undefined)
 
-  await writeFile(keyFile, key)
-  const provider = await loadLoginProvider(keyFile, artifact)
+  await writeFile(unlocked, fixture)
+  const provider = await loadLoginProvider(unlocked)
   assert.ok(provider)
   const signal = new AbortController().signal
   assert.deepEqual(await provider.start({ action: 'start', method: 'qr' }, signal), {
@@ -44,11 +37,19 @@ test('loads the authenticated adapter only when a matching Host key is configure
       code: 'invalid-credentials',
     },
   )
+})
 
-  for (const offset of [0, 8, 20, envelope.length - 1]) {
-    const corrupted = Buffer.from(envelope)
-    corrupted.writeUInt8(corrupted.readUInt8(offset) ^ 1, offset)
-    await writeFile(artifact, corrupted)
-    await assert.rejects(loadLoginProvider(keyFile, artifact), { code: 'login-unavailable' })
+test('reports malformed or failed private modules without their underlying errors', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'gacha-hub-login-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const missingExport = pathToFileURL(join(dir, 'missing-export.mjs'))
+  const rejected = pathToFileURL(join(dir, 'rejected.mjs'))
+  await writeFile(missingExport, 'export const empty = true')
+  await writeFile(rejected, 'throw new Error("private fixture details")')
+  for (const file of [missingExport, rejected]) {
+    await assert.rejects(loadLoginProvider(file), {
+      code: 'login-unavailable',
+      message: 'login-unavailable',
+    })
   }
 })

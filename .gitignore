@@ -9,5 +9,6 @@ coverage/
 .env.*
 !.env.example
 /login/*
-!/login/miyoushe.v1.enc
 !/login/LICENSE.TeyvatGuide
+!/login/private/
+/login/private/**/*.key
