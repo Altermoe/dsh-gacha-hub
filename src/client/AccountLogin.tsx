@@ -1,11 +1,27 @@
 import { QRCodeCanvas } from 'qrcode.react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { accountId, defaultPlayer, profileNameLimit, type Account } from '../archive.js'
+import {
+  accountId,
+  defaultPlayer,
+  profileNameLimit,
+  type Account,
+  type PlayerId,
+  type UserProfile,
+} from '../archive.js'
 import { GachaError, type HubCall } from '../bridge.js'
 import type { LoginMethod, LoginProgress, LoginProof, LoginRequest } from '../login.js'
 import type { Game } from '../preferences.js'
 import { useRequest } from './bridge.js'
-import { errorLabel, pageName, playerName, type Label, type Translate } from './copy.js'
+import {
+  errorLabel,
+  pageName,
+  playerFromOption,
+  playerName,
+  playerOptionValue,
+  playerOptions,
+  type Label,
+  type Translate,
+} from './copy.js'
 import { LoginChallenge } from './LoginChallenge.js'
 import { Button } from './ui/Button.js'
 import { Select } from './ui/Select.js'
@@ -30,6 +46,8 @@ export function AccountLogin({
   method,
   target,
   initialPlayer,
+  users,
+  knownAccounts,
   onBack,
   onAdded,
 }: {
@@ -38,7 +56,9 @@ export function AccountLogin({
   game: Game | undefined
   method: LoginMethod
   target?: Account | undefined
-  initialPlayer: string | undefined
+  initialPlayer: PlayerId | undefined
+  users?: readonly UserProfile[] | undefined
+  knownAccounts?: readonly Account[] | undefined
   onBack: () => void
   onAdded: (account: Account, updated?: boolean) => void
 }) {
@@ -51,7 +71,9 @@ export function AccountLogin({
   const [code, setCode] = useState('')
   const [cookie, setCookie] = useState('')
   const [roleId, setRoleId] = useState<Account['id']>()
-  const [player, setPlayer] = useState(initialPlayer ?? defaultPlayer)
+  const [player, setPlayer] = useState<PlayerId>(
+    initialPlayer === undefined ? defaultPlayer : initialPlayer,
+  )
   const session = useRef<string>()
   const step = useRef<HTMLElement>(null)
   const startRequest = useRequest()
@@ -137,6 +159,7 @@ export function AccountLogin({
       (error.code === 'login-expired' || error.code === 'login-account-mismatch'))
   const role =
     progress?.status === 'roles' && progress.roles.find((value) => roleKey(value) === roleId)
+  const savedAccount = target ?? knownAccounts?.find(({ id }) => roleId === id)
 
   return (
     <section
@@ -311,7 +334,8 @@ export function AccountLogin({
                 id: progress.id,
                 game: role.game,
                 uid: role.uid,
-                player: target?.player ?? player.trim(),
+                player: savedAccount ? savedAccount.player : (player?.trim() ?? null),
+                ...(users ? { knownUser: true } : {}),
               })
           }}
         >
@@ -335,14 +359,28 @@ export function AccountLogin({
                 onChange={setRoleId}
                 disabled={busy}
               />
-              <TextField
-                label={t('player')}
-                value={player}
-                onChange={setPlayer}
-                maxLength={profileNameLimit}
-                placeholder={playerName(t, defaultPlayer)}
-                disabled={busy}
-              />
+              {savedAccount ? (
+                <p className="gh-muted">
+                  {t('account.owner', { player: playerName(t, savedAccount.player, users) })}
+                </p>
+              ) : users ? (
+                <Select
+                  label={t('user.ownership')}
+                  value={playerOptionValue(player)}
+                  options={playerOptions(t, users)}
+                  onChange={(value) => setPlayer(playerFromOption(value))}
+                  disabled={busy || !role}
+                />
+              ) : (
+                <TextField
+                  label={t('user.ownership')}
+                  value={player ?? ''}
+                  onChange={setPlayer}
+                  maxLength={profileNameLimit}
+                  placeholder={playerName(t, defaultPlayer)}
+                  disabled={busy}
+                />
+              )}
             </>
           )}
           <Button

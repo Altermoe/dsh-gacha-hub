@@ -91,8 +91,11 @@ export default defineConfig({
 
     /* ---------- header identity ---------- */
     'gh-header-selector': 'w-full min-w-0 @[420px]:w-auto @[420px]:max-w-[16rem] @[420px]:flex-1',
+    'gh-user-controls': 'flex items-center gap-1.5',
     'gh-player':
-      'inline-flex h-12 select-none items-center gap-2 rounded-md border border-solid border-line px-2.5 text-base font-medium text-ink transition-colors @hover:bg-hover data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
+      'inline-flex h-12 min-w-0 flex-1 select-none items-center gap-2 rounded-md border border-solid border-line px-2.5 text-base font-medium text-ink transition-colors @hover:bg-hover data-[state=open]:bg-hover disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2',
+    'gh-user-manage':
+      'shrink-0 border border-solid border-line data-[state=open]:bg-hover data-[state=open]:text-ink',
     'gh-account-identity': 'flex min-w-0 items-center gap-2',
     'gh-selector-avatar':
       'grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-tint/10 text-tint',
@@ -184,7 +187,7 @@ export default defineConfig({
     'gh-menu-label': 'px-2 pb-1 pt-1.5 text-2xs font-medium text-faint',
     'gh-menu-indicator': 'ml-auto size-3.5 text-accent',
     'gh-select-trigger':
-      'flex w-full min-w-0 select-none items-center justify-between gap-2 rounded-md border border-line bg-field text-left text-base text-ink transition-colors @hover:bg-hover focus:border-accent focus-visible:outline-none disabled:opacity-50 data-[placeholder]:text-faint',
+      'flex w-full min-w-0 select-none items-center justify-between gap-2 rounded-md border border-line bg-field text-left text-base text-ink transition-colors @hover:bg-hover focus:border-accent focus-visible:outline-none disabled:opacity-50 aria-busy:opacity-50 data-[placeholder]:text-faint',
     'gh-select-content':
       'gh-popover max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden p-1',
     'gh-select-content-detailed': 'max-w-[var(--radix-select-content-available-width)]',
@@ -237,5 +240,22 @@ export default defineConfig({
     'gh-account-add':
       'flex min-h-16 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 text-sm font-medium text-soft transition-colors @hover:border-accent @hover:bg-hover @hover:text-ink data-[state=open]:border-accent data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
     'gh-toolbar': 'flex flex-wrap gap-1.5',
+
+    /* ---------- user management ---------- */
+    'gh-user-manager': 'grid min-w-0 gap-3 @container',
+    'gh-user-section': 'gh-card grid min-w-0 gap-2.5',
+    'gh-user-header': 'flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1',
+    'gh-user-rows': 'divide-y divide-line rounded-md border border-line',
+    'gh-user-row': 'grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-2.5 py-2',
+    'gh-user-avatar':
+      'grid size-8 shrink-0 place-items-center rounded-full bg-accent/10 text-accent',
+    'gh-user-editor': 'col-span-full grid gap-1.5 rounded-md bg-hover p-2 text-sm',
+    'gh-user-form': 'grid min-w-0 gap-2',
+    'gh-user-error':
+      'sticky top-0 z-1 rounded-md border border-danger/30 bg-raised p-2 text-sm text-danger',
+    'gh-user-game': 'flex items-center gap-1.5 text-sm font-medium text-soft',
+    'gh-user-account-row':
+      'grid min-w-0 gap-2.5 px-2.5 py-2 @[320px]:grid-cols-[minmax(0,1fr)_minmax(0,9rem)] @[320px]:items-center',
+    'gh-user-ownership': 'grid min-w-0 gap-0.5',
   },
 })

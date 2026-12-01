@@ -1,7 +1,12 @@
 import type { Context } from '@deepseek-ai/cordis'
 import Schema from '@deepseek-ai/schemastery'
 import { channel } from './bridge.js'
-import { archiveDomain, createArchiveStore, type AccountTable } from './host/archive-store.js'
+import {
+  archiveDomain,
+  createArchiveStore,
+  type AccountTable,
+  type UserTable,
+} from './host/archive-store.js'
 import type { HostCredentials } from './host/credentials.js'
 import { createHubHandler, type Handler, type OnlineSession } from './host/hub.js'
 import { createLoginHandler } from './host/login.js'
@@ -26,6 +31,7 @@ interface HostServices {
   storageDomain: {
     open(spec: typeof archiveDomain): Promise<{
       table(name: 'accounts'): AccountTable
+      table(name: 'users'): UserTable
       close(): Promise<void>
     }>
   }
@@ -39,7 +45,9 @@ export function apply(ctx: Context): void {
     const { connection, storageDomain } = scope as Context & HostServices
     const lifetime = new AbortController()
     const domain = storageDomain.open(archiveDomain)
-    const archive = domain.then((opened) => createArchiveStore(opened.table('accounts')))
+    const archive = domain.then((opened) =>
+      createArchiveStore(opened.table('accounts'), opened.table('users')),
+    )
     let session: OnlineSession | undefined
     scope.inject(['credentials'], (online) => {
       const controller = new AbortController()

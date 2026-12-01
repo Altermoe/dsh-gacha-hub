@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from 'react'
-import { profileNameLimit, type Account, type AccountId } from '../archive.js'
 import {
-  GachaError,
-  type AccountStatus,
-  type ErrorCode,
-  type HubCall,
-  type HubEndpoints,
-} from '../bridge.js'
+  profileNameLimit,
+  type Account,
+  type AccountId,
+  type PlayerId,
+  type UserProfile,
+} from '../archive.js'
+import type { AccountStatus, ErrorCode, HubCall, HubEndpoints } from '../bridge.js'
 import { loginMethods, type LoginMethod } from '../login.js'
 import { games, type Game } from '../preferences.js'
 import type { AccountAvatars, AvatarPresentation } from './account-info.js'
@@ -124,6 +124,8 @@ export function AccountManager({
   accounts,
   avatars,
   initialPlayer,
+  users,
+  knownAccounts,
   onAdded,
   onSave,
   onDelete,
@@ -134,7 +136,9 @@ export function AccountManager({
   game: Game | undefined
   accounts: readonly Account[]
   avatars: AccountAvatars
-  initialPlayer: string | undefined
+  initialPlayer: PlayerId | undefined
+  users?: readonly UserProfile[] | undefined
+  knownAccounts?: readonly Account[] | undefined
   onAdded: (account: Account, updated?: boolean) => void
   onSave: (account: Account, reauthenticated?: boolean) => void
   onDelete: (id: AccountId) => void
@@ -220,6 +224,8 @@ export function AccountManager({
         method={flow.method}
         target={flow.target}
         initialPlayer={initialPlayer}
+        users={users}
+        knownAccounts={knownAccounts ?? accounts}
         onAdded={
           flow.target
             ? onReauthenticated
@@ -418,11 +424,7 @@ export function AccountCard({
     setSaving(true)
     setSaveError(undefined)
     try {
-      const edit = { id: account.id, alias }
-      const result = await call('save-account', edit, signal).catch((error: unknown) => {
-        if (!(error instanceof GachaError) || error.code !== 'invalid-request') throw error
-        return call('save-account', { ...edit, player: account.player }, signal)
-      })
+      const result = await call('save-account', { id: account.id, alias }, signal)
       if (!signal.aborted) {
         onSave(result)
         closeEditor()

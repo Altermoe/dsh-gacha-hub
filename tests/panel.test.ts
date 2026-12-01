@@ -6,7 +6,14 @@ import { accountId, type Account } from '../src/archive.js'
 import { GachaError, type HubCall, type RefreshProgress } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/AccountManager.js'
-import { dictionaries, type Translate } from '../src/client/copy.js'
+import {
+  dictionaries,
+  playerFromOption,
+  playerName,
+  playerOptions,
+  playerOptionValue,
+  type Translate,
+} from '../src/client/copy.js'
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
@@ -20,13 +27,15 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/serve
 }
 const call: HubCall = async (endpoint) => assert.fail(`Unexpected RPC: ${endpoint}`)
 
-test('the player selector only lists owners of existing accounts', () => {
-  const [first, second, unnamed] = ['AAA', 'AAA', ''].map((player, index): Account => {
-    const game = 'genshin'
-    const uid = String(100000001 + index)
-    return { id: accountId(game, uid), game, uid, alias: '', player, timezone: 8, records: [] }
-  })
-  assert.ok(first && second && unnamed)
+test('the overview can filter by a user with no accounts or by unassigned accounts', () => {
+  const [first, second, unnamed, unassigned] = ['AAA', 'AAA', '', null].map(
+    (player, index): Account => {
+      const game = 'genshin'
+      const uid = String(100000001 + index)
+      return { id: accountId(game, uid), game, uid, alias: '', player, timezone: 8, records: [] }
+    },
+  )
+  assert.ok(first && second && unnamed && unassigned)
   const namedAccounts = [first, second]
   const allAccounts = [...namedAccounts, unnamed]
 
@@ -46,6 +55,63 @@ test('the player selector only lists owners of existing accounts', () => {
     player: undefined,
     accounts: namedAccounts,
   })
+  const users = [
+    { id: '', name: '' },
+    { id: 'AAA', name: 'Renamed AAA' },
+    { id: 'BBB', name: 'B' },
+  ]
+  const accounts = [...allAccounts, unassigned]
+  const available = ['', 'AAA', 'BBB', null]
+  assert.deepEqual(getPlayerScope(accounts, undefined, users), {
+    players: available,
+    player: undefined,
+    accounts,
+  })
+  assert.deepEqual(getPlayerScope(accounts, 'BBB', users), {
+    players: available,
+    player: 'BBB',
+    accounts: [],
+  })
+  assert.deepEqual(getPlayerScope(accounts, null, users), {
+    players: available,
+    player: null,
+    accounts: [unassigned],
+  })
+  assert.deepEqual(getPlayerScope(allAccounts, null, users), {
+    players: available,
+    player: null,
+    accounts: [],
+  })
+
+  const t: Translate = (label) => dictionaries.en[label]
+  assert.equal(playerName(t, 'AAA', users), 'Renamed AAA')
+  const options = playerOptions(t, users)
+  assert.deepEqual(
+    options.map(({ value }) => playerFromOption(value)),
+    available,
+  )
+  assert.deepEqual(
+    available.map(playerOptionValue),
+    options.map(({ value }) => value),
+  )
+})
+
+test('overview puts user management beside the user filter and keeps game account management in the toolbar', () => {
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label) => dictionary[label]
+    const markup = renderToStaticMarkup(createElement(Panel, { t, config: undefined, call }))
+    const controls = /<div class="gh-header-selector gh-user-controls">(.*?)<\/div>/.exec(
+      markup,
+    )?.[1]
+    assert.ok(controls)
+    assert.match(controls, /aria-haspopup="menu"/)
+    assert.ok(controls.includes(t('user.all')))
+    const manage = controls.match(/<button\b[^>]*\bgh-user-manage\b[^>]*>/)?.[0]
+    assert.ok(manage)
+    assert.ok(manage.includes(`aria-label="${t('user.manage')}"`))
+    assert.match(manage, /aria-haspopup="dialog"/)
+    assert.ok(markup.includes(`aria-label="${t('account.manage')}"`))
+  }
 })
 
 test('both online refresh dialogs are accessible from the toolbar once the archive loads', () => {

@@ -1,10 +1,16 @@
-import type { Account, DrawRecord } from '../archive.js'
+import type { Account, DrawRecord, PlayerId, UserProfile } from '../archive.js'
 import type { Game, Page } from '../preferences.js'
 
 export type Draw = DrawRecord & { account: Account }
 
-export function getPlayerScope(accounts: readonly Account[], selectedPlayer: string | undefined) {
-  const players = [...new Set(accounts.map(({ player }) => player))]
+export function getPlayerScope(
+  accounts: readonly Account[],
+  selectedPlayer: PlayerId | undefined,
+  users?: readonly UserProfile[],
+) {
+  const players: readonly PlayerId[] = users
+    ? [...users.map(({ id }) => id), null]
+    : [...new Set(accounts.map(({ player }) => player))]
   const player =
     selectedPlayer !== undefined && players.includes(selectedPlayer) ? selectedPlayer : undefined
   return {

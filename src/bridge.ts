@@ -1,4 +1,4 @@
-import type { Account, AccountEdit, AccountId } from './archive.js'
+import type { Account, AccountEdit, AccountId, PlayerId, UserProfile } from './archive.js'
 import type { DiagnosticLogSnapshot } from './diagnostics.js'
 import type { LoginMethod, LoginProgress, LoginRequest } from './login.js'
 import type { Game } from './preferences.js'
@@ -13,6 +13,9 @@ export const errorCodes = [
   'wrong-game',
   'expired-link',
   'no-account',
+  'user-not-found',
+  'user-name-taken',
+  'user-in-use',
   'rate-limit',
   'sync-failed',
   'refresh-cancelled',
@@ -41,7 +44,8 @@ export class GachaError extends Error {
 
 interface ImportSelection {
   uid: string
-  player: string
+  player: PlayerId
+  knownUser?: true | undefined
 }
 
 export interface ImportRow {
@@ -79,6 +83,10 @@ export interface AccountStatus {
 export interface HubEndpoints {
   'diagnostic-log': { input: null; output: DiagnosticLogSnapshot }
   archive: { input: null; output: readonly Account[] }
+  users: { input: null; output: readonly UserProfile[] }
+  'save-user': { input: { id?: string | undefined; name: string }; output: UserProfile }
+  'delete-user': { input: { id: string }; output: null }
+  'assign-account': { input: { id: AccountId; player: PlayerId }; output: Account }
   'account-avatars': {
     input: { ids: AccountId[]; includeMissing?: true | undefined }
     // Null confirms no usable binding or avatar. An omitted ID has no reliable result.

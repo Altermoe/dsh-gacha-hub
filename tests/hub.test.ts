@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { setImmediate } from 'node:timers/promises'
 import test from 'node:test'
-import { accountId, type Account, type AccountId } from '../src/archive.js'
+import { accountId, type Account, type AccountId, type UserProfile } from '../src/archive.js'
 import { connectHub } from '../src/client/bridge.js'
 import { dictionaries } from '../src/client/copy.js'
 import { getActionGame, getDraws, summarizeOverview } from '../src/client/view.js'
@@ -37,27 +37,160 @@ const mixed = JSON.stringify({
 })
 
 function fixture(initial: readonly Account[] = [], session?: OnlineSession) {
-  const data = new Map<AccountId, Account>(initial.map((account) => [account.id, account]))
-  const store = createArchiveStore({
-    entries: () => data.entries(),
-    get: (key) => data.get(key),
-    async put(key, value) {
-      // DSH's JSON backend uses the key as a file name in per-record domains.
-      assert.match(key, /^[a-zA-Z0-9_-]+$/)
-      await setImmediate()
-      data.set(key, JSON.parse(JSON.stringify(value)) as Account)
-    },
-    async delete(key) {
-      return data.delete(key)
-    },
-  })
-  const handler = createHubHandler(Promise.resolve(store), signal, () => session)
-  const call = connectHub({
-    call: (_channel, endpoint, payload, transport = signal) =>
-      handler(endpoint, payload, transport, { principal: { kind: 'owner' } }),
-  })
-  return { call, handler }
+  function table<Key extends string, Value>(data: Map<Key, Value>) {
+    return {
+      entries: () => data.entries(),
+      get: (key: Key) => data.get(key),
+      async put(key: Key, value: Value) {
+        // DSH's JSON backend uses the key as a file name in per-record domains.
+        assert.match(key, /^[a-zA-Z0-9_-]+$/)
+        await setImmediate()
+        data.set(key, JSON.parse(JSON.stringify(value)) as Value)
+      },
+      async delete(key: Key) {
+        return data.delete(key)
+      },
+    }
+  }
+  const accounts = table(
+    new Map<AccountId, Account>(initial.map((account) => [account.id, account])),
+  )
+  const users = table(new Map<string, UserProfile>())
+  function reopen() {
+    const store = createArchiveStore(accounts, users)
+    const handler = createHubHandler(Promise.resolve(store), signal, () => session)
+    const call = connectHub({
+      call: (_channel, endpoint, payload, transport = signal) =>
+        handler(endpoint, payload, transport, { principal: { kind: 'owner' } }),
+    })
+    return { call, handler }
+  }
+  return { ...reopen(), reopen }
 }
+
+test('creates and renames durable users independently of game accounts', async () => {
+  const { call, reopen, handler } = fixture()
+  assert.deepEqual(await call('users', null), [{ id: '', name: '' }])
+  assert.equal((await handler('users', null, signal, { principal: { kind: 'guest' } })).ok, false)
+  await assert.rejects(call('save-user', { name: '  ' }), { code: 'invalid-request' })
+  const user = await call('save-user', { name: ' Alicia ' })
+  assert.equal(user.name, 'Alicia')
+  assert.notEqual(user.id, user.name)
+  await assert.rejects(call('save-user', { name: 'Alicia' }), { code: 'user-name-taken' })
+  await assert.rejects(call('save-user', { id: '', name: 'Primary' }), { code: 'invalid-request' })
+  await assert.rejects(call('delete-user', { id: '' }), { code: 'invalid-request' })
+  assert.deepEqual(await reopen().call('users', null), [{ id: '', name: '' }, user])
+
+  for (const game of games) {
+    await call('import', { game, contents: mixed, selection: [{ uid, player: user.id }] })
+  }
+  const before = await call('archive', null)
+  assert.equal(before.length, 2)
+  assert.ok(before.every(({ player }) => player === user.id))
+  await assert.rejects(call('delete-user', { id: user.id }), { code: 'user-in-use' })
+  const renamed = await call('save-user', { id: user.id, name: ' Alice ' })
+  assert.deepEqual(renamed, { id: user.id, name: 'Alice' })
+  assert.deepEqual(await call('archive', null), before)
+
+  const switched = await call('assign-account', { id: genshinId, player: null })
+  assert.deepEqual(switched, { ...before[0], player: null })
+  await call('save-account', { id: genshinId, alias: 'Changed alias' })
+  await call('import', {
+    game: 'genshin',
+    contents: JSON.stringify({
+      info: { version: 'v4.2' },
+      hk4e: [{ uid, timezone: 8, list: [drawB] }],
+    }),
+    selection: [{ uid, player: user.id }],
+  })
+  const [genshin] = await call('archive', null)
+  assert.equal(genshin?.alias, 'Changed alias')
+  assert.equal(genshin?.player, null)
+  assert.equal(genshin?.records.length, 2)
+  await call('assign-account', { id: railId, player: '' })
+  await assert.rejects(call('assign-account', { id: railId, player: 'Unknown' }), {
+    code: 'user-not-found',
+  })
+  assert.equal(await call('delete-user', { id: user.id }), null)
+  assert.deepEqual(await reopen().call('users', null), [{ id: '', name: '' }])
+  await assert.rejects(
+    call('import', {
+      game: 'genshin',
+      contents: mixed,
+      selection: [{ uid: alt, player: user.id }],
+    }),
+    { code: 'user-not-found' },
+  )
+})
+
+test('recognizes legacy owners and retains their profiles when their last account is moved or deleted', async () => {
+  const legacy = { id: '好友 / Friend', name: '好友 / Friend' }
+  const initial = games.map((game): Account => ({
+    game,
+    uid,
+    id: accountId(game, uid),
+    alias: 'Same alias',
+    player: game === 'genshin' ? legacy.id : 'Second legacy user',
+    timezone: 8,
+    records: [],
+  }))
+  const { call, reopen } = fixture(initial)
+  assert.deepEqual((await call('users', null)).slice(1), [
+    legacy,
+    { id: 'Second legacy user', name: 'Second legacy user' },
+  ])
+  await call('assign-account', { id: genshinId, player: '' })
+  await call('delete-account', { id: railId })
+  const restored = reopen().call
+  assert.deepEqual((await restored('users', null)).slice(1), [
+    legacy,
+    { id: 'Second legacy user', name: 'Second legacy user' },
+  ])
+  await restored('assign-account', { id: genshinId, player: legacy.id })
+  const renamed = await restored('save-user', { id: legacy.id, name: 'Friend' })
+  assert.deepEqual(renamed, { ...legacy, name: 'Friend' })
+  assert.equal((await restored('archive', null))[0]?.player, legacy.id)
+
+  await restored('assign-account', { id: genshinId, player: '' })
+  const remove = restored('delete-user', { id: legacy.id })
+  const importLegacy = (knownUser?: true) =>
+    restored('import', {
+      game: 'genshin',
+      contents: mixed,
+      selection: [{ uid: alt, player: legacy.id, knownUser }],
+    })
+  await Promise.all([remove, assert.rejects(importLegacy(true), { code: 'user-not-found' })])
+  assert.equal(
+    (await restored('users', null)).some(({ id }) => id === legacy.id),
+    false,
+  )
+  await importLegacy()
+  assert.ok((await restored('users', null)).some(({ id }) => id === legacy.id))
+})
+
+test('serializes assigning an account and deleting its prospective user', async () => {
+  for (const assignFirst of [true, false]) {
+    const { call, reopen } = fixture()
+    const user = await call('save-user', { name: 'Friend' })
+    await call('import', { game: 'genshin', contents: mixed, selection: [{ uid, player: null }] })
+    const assign = () => call('assign-account', { id: genshinId, player: user.id })
+    const remove = () => call('delete-user', { id: user.id })
+    const results = await Promise.allSettled(
+      assignFirst ? [assign(), remove()] : [remove(), assign()],
+    )
+    assert.equal(results[0]?.status, 'fulfilled')
+    const failure = results[1]
+    assert.ok(failure?.status === 'rejected')
+    assert.equal(failure.reason.code, assignFirst ? 'user-in-use' : 'user-not-found')
+
+    const restored = reopen().call
+    assert.equal((await restored('archive', null))[0]?.player, assignFirst ? user.id : null)
+    assert.equal(
+      (await restored('users', null)).some(({ id }) => id === user.id),
+      assignFirst,
+    )
+  }
+})
 
 test('opens an empty archive and keeps UIGF previews read-only and scoped by game', async () => {
   const { call } = fixture()

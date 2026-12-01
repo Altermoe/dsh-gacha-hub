@@ -1,5 +1,5 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { CheckIcon, ChevronDownIcon } from '../icons.js'
 import { cn } from './class-names.js'
 
@@ -23,6 +23,7 @@ export function Select<T extends string>({
   onChange,
   placeholder,
   disabled = false,
+  pending = false,
   className,
   detailed = false,
   game,
@@ -34,11 +35,14 @@ export function Select<T extends string>({
   onChange: (value: T) => void
   placeholder?: string
   disabled?: boolean
+  /** Temporarily block selection while keeping the trigger available for focus restoration. */
+  pending?: boolean
   className?: string
   detailed?: boolean
   game?: string
 }) {
   const labelId = useId()
+  const [open, setOpen] = useState(false)
   const selected = options.find((option) => option.value === value)
   return (
     <div className={cn('gh-field', className)}>
@@ -50,14 +54,20 @@ export function Select<T extends string>({
       <SelectPrimitive.Root
         value={selected?.value ?? ''}
         disabled={disabled}
+        open={open && !pending}
+        onOpenChange={(next) => {
+          if (!next || !pending) setOpen(next)
+        }}
         onValueChange={(next) => {
           const option = options.find((entry) => entry.value === next)
-          if (option) onChange(option.value)
+          if (option && !pending) onChange(option.value)
         }}
       >
         <SelectPrimitive.Trigger
           aria-labelledby={label === undefined ? undefined : labelId}
           aria-label={ariaLabel}
+          aria-disabled={pending || undefined}
+          aria-busy={pending || undefined}
           className={cn('gh-select-trigger', detailed ? 'h-12 border-solid px-2' : 'h-8 px-2.5')}
         >
           <span className="min-w-0 flex-1 truncate">

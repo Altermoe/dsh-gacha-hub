@@ -26,7 +26,7 @@ import {
 } from './credentials.js'
 import type { LoginProvider, ProviderStep } from './login-provider.js'
 import { createMihoyoService } from './mihoyo.js'
-import { accountIdSchema, gameSchema, profileNameSchema, uidSchema } from './records.js'
+import { accountIdSchema, gameSchema, playerIdSchema, uidSchema } from './records.js'
 
 const opaque = z.string().min(1).max(8192)
 const geetestProof = z.union([
@@ -81,7 +81,8 @@ export const loginRequestSchema = z.union([
     id: flowId,
     game: gameSchema,
     uid: uidSchema,
-    player: profileNameSchema,
+    player: playerIdSchema,
+    knownUser: z.literal(true).optional(),
   }),
 ]) satisfies z.ZodType<LoginRequest>
 
@@ -321,7 +322,7 @@ export function createLoginHandler(
       flow.busy = true
       try {
         if (input.action === 'save') {
-          const { game, uid, player } = input
+          const { game, uid, player, knownUser } = input
           const key = accountId(game, uid)
           if (
             'resume' in step ||
@@ -333,13 +334,16 @@ export function createLoginHandler(
           if (!credentials) throw new GachaError('login-unavailable')
           const existing = store.get(key)
           if (flow.target && !existing) throw new GachaError('no-account')
+          if (!existing) store.validatePlayer(player, knownUser)
           if (step.grant) {
             await saveGrant(credentials, step.grant, operation)
           } else if (!(await verifiedRoles(credentials, operation)).has(key)) {
             throw new GachaError('invalid-credentials')
           }
           if (!flow.target) {
-            await store.merge(game, { uid, timezone: 8, records: [] }, player, operation)
+            await store.merge(game, { uid, timezone: 8, records: [] }, player, operation, {
+              knownUser,
+            })
           }
           operation.throwIfAborted()
           const account = store.get(key)

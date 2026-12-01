@@ -6,7 +6,15 @@ import type { Game } from '../preferences.js'
 import type { ArchiveStore } from './archive-store.js'
 import { readAccountHistory } from './history.js'
 import { loginRequestSchema, type createLoginHandler } from './login.js'
-import { accountIdSchema, gameSchema, profileNameSchema, uidSchema } from './records.js'
+import {
+  accountIdSchema,
+  gameSchema,
+  playerIdSchema,
+  profileNameSchema,
+  uidSchema,
+  userIdSchema,
+  userNameSchema,
+} from './records.js'
 import { refreshRequestIdSchema, type TrackRefresh } from './refresh-progress.js'
 import { exportUigf, readUigf } from './uigf.js'
 
@@ -35,6 +43,23 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
   archive: {
     schema: z.null(),
     invoke: (_input, store) => store.list(),
+  },
+  users: {
+    schema: z.null(),
+    invoke: (_input, store) => store.listUsers(),
+  },
+  'save-user': {
+    schema: z.object({ id: userIdSchema.optional(), name: userNameSchema }),
+    invoke: ({ id, name }, store, signal) => store.saveUser(id, name, signal),
+  },
+  'delete-user': {
+    schema: z.object({ id: userIdSchema }),
+    invoke: ({ id }, store, signal) => store.deleteUser(id, signal),
+  },
+  'assign-account': {
+    schema: z.object({ id: accountIdSchema, player: playerIdSchema }),
+    context: ({ id }) => ({ game: accountGame(id) }),
+    invoke: ({ id, player }, store, signal) => store.assignAccount(id, player, signal),
   },
   'account-avatars': {
     authenticated: true,
@@ -85,7 +110,9 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
         )
         operation.throwIfAborted()
         task?.report({ stage: 'saving' })
-        return await store.merge(account.game, history, account.player, operation, heads)
+        return await store.merge(account.game, history, account.player, operation, {
+          historyHeads: heads,
+        })
       } catch (error) {
         operation.throwIfAborted()
         throw error
@@ -110,23 +137,32 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
   },
   import: {
     schema: fileRequest.extend({
-      selection: z.array(z.object({ uid: uidSchema, player: profileNameSchema })).min(1),
+      selection: z
+        .array(
+          z.object({
+            uid: uidSchema,
+            player: playerIdSchema,
+            knownUser: z.literal(true).optional(),
+          }),
+        )
+        .min(1),
     }),
     context: ({ game }) => ({ game }),
     async invoke({ game, contents, selection }, store, signal) {
       const { histories } = readUigf(game, contents)
-      const selected = new Map(selection.map(({ uid, player }) => [uid, player]))
-      const imports = Array.from(selected, ([uid, player]) => {
+      const selected = new Map(selection.map((row) => [row.uid, row]))
+      const imports = Array.from(selected.values(), ({ uid, player, knownUser }) => {
         const history = histories.get(uid)
         if (!history || (!history.records.length && history.invalid)) {
           throw new GachaError('invalid-request')
         }
-        return { history, player }
+        if (!store.get(accountId(game, uid))) store.validatePlayer(player, knownUser)
+        return { history, player, knownUser }
       })
       let added = 0
       let duplicates = 0
-      for (const { history, player } of imports) {
-        const result = await store.merge(game, history, player, signal)
+      for (const { history, player, knownUser } of imports) {
+        const result = await store.merge(game, history, player, signal, { knownUser })
         added += result.added
         duplicates += result.duplicates
       }
@@ -149,7 +185,7 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
     schema: z.object({
       id: accountIdSchema,
       alias: profileNameSchema,
-      player: profileNameSchema.optional(),
+      player: playerIdSchema.optional(),
     }),
     context: ({ id }) => ({ game: accountGame(id) }),
     invoke: (input, store, signal) => store.edit(input, signal),

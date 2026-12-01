@@ -517,6 +517,22 @@ test('saving credentials can be retried before the account is added; a missing H
   assert.equal((await request(save)).status, 'saved')
 })
 
+test('keeps login retryable when a selected user has been removed', async (t) => {
+  const { request, credentials, store, lifetime } = fixture({ start: async () => roles })
+  t.after(() => lifetime.abort())
+  const flow = await request({ action: 'start', method: 'qr' })
+  assert.equal(flow.status, 'roles')
+  const save = { action: 'save', id: flow.id, game: role.game, uid, knownUser: true } as const
+  await assert.rejects(request({ ...save, player: 'Deleted legacy user' }), {
+    code: 'user-not-found',
+  })
+  assert.deepEqual(await credentials.listRecords(), [])
+  assert.deepEqual(store.list(), [])
+  const saved = await request({ ...save, player: null })
+  assert.equal(saved.status, 'saved')
+  assert.equal(saved.account.player, null)
+})
+
 test('only reads its own publisher grants and leaves login available to repair an invalid grant', async (t) => {
   const data = memoryCredentials()
   const mismatch = { publisher: 'miyoushe', session: { ...session, aid: '99' }, roles: [role] }

@@ -1,6 +1,6 @@
 import en from '../../locale/en.json' with { type: 'json' }
 import zh from '../../locale/zh.json' with { type: 'json' }
-import { poolGroup, type Account } from '../archive.js'
+import { poolGroup, type Account, type PlayerId, type UserProfile } from '../archive.js'
 import { GachaError } from '../bridge.js'
 import type { Game, Page } from '../preferences.js'
 
@@ -48,8 +48,27 @@ export function navName(t: Translate, page: Page): string {
   return t(page === 'overview' ? 'overview' : `game.short.${page}`)
 }
 
-export function playerName(t: Translate, player: string): string {
-  return player || t('player.me')
+export function playerName(t: Translate, player: PlayerId, users?: readonly UserProfile[]): string {
+  if (player === null) return t('user.unassigned')
+  return users?.find(({ id }) => id === player)?.name || player || t('player.me')
+}
+
+export function playerOptionValue(player: PlayerId): string {
+  return player === null ? 'unassigned' : `user:${player}`
+}
+
+export function playerFromOption(value: string): PlayerId {
+  return value === 'unassigned' ? null : value.slice('user:'.length)
+}
+
+export function playerOptions(t: Translate, users: readonly UserProfile[]) {
+  return [
+    ...users.map(({ id, name }) => ({
+      value: playerOptionValue(id),
+      label: name || t('player.me'),
+    })),
+    { value: playerOptionValue(null), label: t('user.unassigned') },
+  ]
 }
 
 export function accountName(account: Pick<Account, 'alias' | 'uid'>): string {

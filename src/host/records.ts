@@ -8,6 +8,11 @@ export const inputUidSchema = z.union([z.string(), z.int().transform(String)]).p
 export const accountIdSchema = z.templateLiteral([gameSchema, '_', uidSchema])
 export const timezoneSchema = z.int().min(-12).max(14)
 export const profileNameSchema = z.string().trim().max(profileNameLimit)
+export const userNameSchema = profileNameSchema.min(1)
+// Legacy accounts used a user name as the identifier. New users get opaque, longer IDs.
+export const userIdSchema = z.union([profileNameSchema, z.uuidv4()])
+export const playerIdSchema = userIdSchema.nullable()
+export const userProfileSchema = z.object({ id: userIdSchema, name: userNameSchema })
 
 const recordFields = {
   id: z.string().regex(/^\d{1,19}$/),
@@ -77,7 +82,7 @@ export const accountSchema = z
     uid: uidSchema,
     timezone: timezoneSchema,
     lang: z.string().optional(),
-    player: profileNameSchema,
+    player: playerIdSchema,
     alias: profileNameSchema,
     lastSync: z.iso.datetime().optional(),
     historyHeads: z.record(z.string(), recordFields.id).optional(),

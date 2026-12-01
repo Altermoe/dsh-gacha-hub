@@ -1,5 +1,12 @@
 import { useId, useState } from 'react'
-import { defaultPlayer, profileNameLimit, type Account, type AccountId } from '../archive.js'
+import {
+  defaultPlayer,
+  profileNameLimit,
+  type Account,
+  type AccountId,
+  type PlayerId,
+  type UserProfile,
+} from '../archive.js'
 import { type HubCall, type HubEndpoints, type MergeResult } from '../bridge.js'
 import { games, type Game } from '../preferences.js'
 import { useRequest } from './bridge.js'
@@ -8,7 +15,10 @@ import {
   errorLabel,
   formatCount,
   pageName,
+  playerFromOption,
   playerName,
+  playerOptionValue,
+  playerOptions,
   type Translate,
 } from './copy.js'
 import { Button } from './ui/Button.js'
@@ -48,6 +58,7 @@ export function TransferPanel({
   initialGame,
   initialAccount,
   player,
+  users,
   accounts,
   onImported,
   onExported,
@@ -57,7 +68,8 @@ export function TransferPanel({
   action: 'import' | 'export'
   initialGame: Game | undefined
   initialAccount: AccountId | undefined
-  player: string | undefined
+  player: PlayerId | undefined
+  users?: readonly UserProfile[] | undefined
   accounts: readonly Account[]
   onImported: (result: MergeResult) => void
   onExported: (count: number) => void
@@ -80,6 +92,7 @@ export function TransferPanel({
             call={call}
             game={game}
             player={player}
+            users={users}
             onImport={onImported}
           />
         ) : (
@@ -89,6 +102,7 @@ export function TransferPanel({
             call={call}
             game={game}
             accounts={accounts.filter((account) => account.game === game)}
+            users={users}
             initialAccount={initialAccount}
             onExport={onExported}
           />
@@ -109,12 +123,14 @@ function ImportPreview({
   call,
   game,
   player,
+  users,
   onImport,
 }: {
   t: Translate
   call: HubCall
   game: Game
-  player: string | undefined
+  player: PlayerId | undefined
+  users: readonly UserProfile[] | undefined
   onImport: (result: MergeResult) => void
 }) {
   const id = useId()
@@ -122,10 +138,20 @@ function ImportPreview({
     HubEndpoints['preview-import']['output'] & { contents: string }
   >()
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
-  const [owners, setOwners] = useState<ReadonlyMap<string, string>>(() => new Map())
+  const [owners, setOwners] = useState<ReadonlyMap<string, PlayerId>>(() => new Map())
   const [busy, setBusy] = useState<'preview' | 'import'>()
   const [error, setError] = useState('')
   const startRequest = useRequest()
+  const options = users && playerOptions(t, users)
+
+  function getOwner(uid: string): PlayerId {
+    const owner = owners.get(uid)
+    return owner === undefined ? (player === undefined ? defaultPlayer : player) : owner
+  }
+
+  function setOwner(uid: string, owner: PlayerId) {
+    setOwners((before) => new Map(before).set(uid, owner))
+  }
 
   async function openFile(file: File) {
     const signal = startRequest()
@@ -154,7 +180,8 @@ function ImportPreview({
       .filter(({ uid }) => selected.has(uid))
       .map(({ uid, account }) => ({
         uid,
-        player: account?.player ?? owners.get(uid) ?? player ?? defaultPlayer,
+        player: account ? account.player : getOwner(uid),
+        ...(users ? { knownUser: true as const } : {}),
       }))
     setError('')
     setBusy('import')
@@ -221,21 +248,30 @@ function ImportPreview({
               </label>
               {account ? (
                 <p className="pl-[26px] text-xs text-soft">
-                  {t('account.owner', { player: playerName(t, account.player) })}
+                  {t('account.owner', { player: playerName(t, account.player, users) })}
                 </p>
-              ) : (
-                canImport && (
+              ) : canImport ? (
+                options ? (
+                  <Select
+                    className="pl-[26px]"
+                    label={t('import.newOwner')}
+                    value={playerOptionValue(getOwner(uid))}
+                    options={options}
+                    disabled={!selected.has(uid) || busy !== undefined}
+                    onChange={(value) => setOwner(uid, playerFromOption(value))}
+                  />
+                ) : (
                   <TextField
                     className="pl-[26px]"
                     label={t('import.newOwner')}
-                    value={owners.get(uid) ?? player ?? defaultPlayer}
+                    value={getOwner(uid) ?? ''}
                     placeholder={playerName(t, defaultPlayer)}
                     maxLength={profileNameLimit}
                     disabled={!selected.has(uid) || busy !== undefined}
-                    onChange={(owner) => setOwners((before) => new Map(before).set(uid, owner))}
+                    onChange={(owner) => setOwner(uid, owner)}
                   />
                 )
-              )}
+              ) : null}
             </div>
           ))}
           <Button
@@ -262,6 +298,7 @@ function ExportPreview({
   call,
   game,
   accounts,
+  users,
   initialAccount,
   onExport,
 }: {
@@ -269,6 +306,7 @@ function ExportPreview({
   call: HubCall
   game: Game
   accounts: readonly Account[]
+  users: readonly UserProfile[] | undefined
   initialAccount: AccountId | undefined
   onExport: (count: number) => void
 }) {
@@ -324,7 +362,7 @@ function ExportPreview({
             <strong className="text-sm font-semibold">{accountLabel(t, account)}</strong>
             <span className="text-xs text-soft">
               {t('drawCount', { count: formatCount(account.records.length) })} ·{' '}
-              {playerName(t, account.player)}
+              {t('account.owner', { player: playerName(t, account.player, users) })}
             </span>
           </span>
         </label>

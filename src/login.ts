@@ -1,4 +1,4 @@
-import type { Account, AccountId } from './archive.js'
+import type { Account, AccountId, PlayerId } from './archive.js'
 import type { Game } from './preferences.js'
 
 export const loginMethods = ['qr', 'sms', 'cookie'] as const
@@ -40,7 +40,14 @@ export type LoginRequest =
   | { action: 'shared'; game?: Game | undefined }
   | (LoginContinuation & { id: string })
   | { action: 'cancel'; id: string }
-  | { action: 'save'; id: string; game: Game; uid: string; player: string }
+  | {
+      action: 'save'
+      id: string
+      game: Game
+      uid: string
+      player: PlayerId
+      knownUser?: true | undefined
+    }
 
 export type LoginState =
   | { status: 'qr'; url: string; scanned: boolean }

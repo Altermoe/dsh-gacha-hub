@@ -33,6 +33,16 @@ export function PlayerIcon({ className }: { className?: string | undefined }) {
   )
 }
 
+export function SettingsIcon({ className }: { className?: string | undefined }) {
+  return (
+    <Svg className={className}>
+      <path d="M2.5 5h3m3.5 0h4.5M2.5 11h5m3.5 0h2.5" />
+      <circle cx="7.25" cy="5" r="1.75" />
+      <circle cx="9.25" cy="11" r="1.75" />
+    </Svg>
+  )
+}
+
 export function IncrementalRefreshIcon({ className }: { className?: string | undefined }) {
   return (
     <Svg className={className}>

@@ -9,7 +9,7 @@ import {
   type ComponentType,
   type MouseEventHandler,
 } from 'react'
-import type { Account, AccountId } from '../archive.js'
+import type { Account, AccountId, PlayerId, UserProfile } from '../archive.js'
 import { GachaError, type HubCall, type RefreshMode } from '../bridge.js'
 import {
   defaultHistoryLimit,
@@ -27,7 +27,9 @@ import {
   formatCount,
   navName,
   pageName,
+  playerFromOption,
   playerName,
+  playerOptionValue,
   type Label,
   type Translate,
 } from './copy.js'
@@ -44,19 +46,22 @@ import {
   LogIcon,
   OverviewIcon,
   PlayerIcon,
+  SettingsIcon,
 } from './icons.js'
 import { useRefresh } from './refresh.js'
 import { RefreshActivity, refreshErrorLabel, RefreshPanel } from './RefreshPanel.js'
-import { Button } from './ui/Button.js'
+import { Button, IconButton } from './ui/Button.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
+import { UserManager } from './UserManager.js'
 import { getActionGame, getDraws, getPlayerScope } from './view.js'
 
 const actionTitles = {
   import: 'import.preview',
   export: 'export.preview',
   accounts: 'account.manage',
+  users: 'user.manage',
   incremental: 'refresh.incremental',
   full: 'refresh.full',
 } as const satisfies Record<string, Label>
@@ -89,7 +94,7 @@ function usePreference<T>(source: ConfigRef<T> | undefined, fallback: T): T {
 
 interface View {
   page?: Page
-  player?: string | undefined
+  player?: PlayerId | undefined
   account?: AccountId | undefined
 }
 
@@ -106,6 +111,8 @@ export function Panel({
   const historyLimit = usePreference(config?.historyLimit, defaultHistoryLimit)
   const [archive, setArchive] = useState<readonly Account[]>()
   const [archiveError, setArchiveError] = useState<unknown>()
+  const [users, setUsers] = useState<readonly UserProfile[]>()
+  const [usersError, setUsersError] = useState<unknown>()
   const accountInfo = useMemo(() => createAccountInfo(call), [call])
   const avatars = useSyncExternalStore(accountInfo.subscribe, accountInfo.getSnapshot, noAvatars)
   const [view, setView] = useState<View>({})
@@ -138,6 +145,16 @@ export function Panel({
       },
       (error: unknown) => {
         if (!controller.signal.aborted) setArchiveError(error)
+      },
+    )
+    void call('users', null, controller.signal).then(
+      (profiles) => {
+        if (controller.signal.aborted) return
+        setUsers(profiles)
+        setUsersError(undefined)
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setUsersError(error)
       },
     )
   }, [call])
@@ -176,7 +193,9 @@ export function Panel({
     players,
     player: activePlayer,
     accounts: playerAccounts,
-  } = getPlayerScope(accounts, view.player)
+  } = getPlayerScope(accounts, view.player, users)
+  const userFilterLabel =
+    activePlayer === undefined ? t('user.all') : playerName(t, activePlayer, users)
   const gameAccounts = accounts.filter((account) => account.game === page)
   const currentAccount =
     gameAccounts.find(({ id }) => id === view.account) ??
@@ -194,7 +213,9 @@ export function Panel({
   const transferGame = getActionGame(page, scopedGames)
   const heading = overview ? t('overviewTitle') : pageName(t, page)
   const headingId = useId()
-  const avatarIds = (action === 'accounts' ? actionAccounts : gameAccounts)
+  const avatarIds = (
+    action === 'users' ? accounts : action === 'accounts' ? actionAccounts : gameAccounts
+  )
     .map(({ id }) => id)
     .join(',')
 
@@ -282,32 +303,54 @@ export function Panel({
         <section className="gh-main" aria-labelledby={headingId} hidden={showDiagnostics}>
           <header className="gh-header" data-game={page}>
             {overview ? (
-              <Menu
-                trigger={
-                  <button type="button" className="gh-header-selector gh-player">
-                    <PlayerIcon className="size-4 shrink-0 text-soft" />
-                    <span className="min-w-0 truncate">
-                      {activePlayer === undefined ? t('allPlayers') : playerName(t, activePlayer)}
-                    </span>
-                    <ChevronDownIcon className="ml-auto size-3.5 shrink-0 text-faint" />
-                  </button>
-                }
-              >
-                <MenuLabel>{t('player')}</MenuLabel>
-                <MenuRadioGroup
-                  value={activePlayer === undefined ? '' : `:${activePlayer}`}
-                  onChange={(value) =>
-                    navigate({ player: value ? value.slice(1) : undefined, account: undefined })
+              <div className="gh-header-selector gh-user-controls">
+                <Menu
+                  trigger={
+                    <button
+                      type="button"
+                      className="gh-player"
+                      disabled={!archive || (users === undefined && usersError === undefined)}
+                    >
+                      <PlayerIcon className="size-4 shrink-0 text-soft" />
+                      <span className="grid min-w-0 text-left">
+                        <span className="text-xs font-normal text-soft">{t('user.list')}</span>
+                        <span className="truncate">{userFilterLabel}</span>
+                      </span>
+                      <ChevronDownIcon className="ml-auto size-3.5 shrink-0 text-faint" />
+                    </button>
                   }
                 >
-                  <MenuRadioItem value="">{t('allPlayers')}</MenuRadioItem>
-                  {players.map((player) => (
-                    <MenuRadioItem key={player} value={`:${player}`}>
-                      {playerName(t, player)}
-                    </MenuRadioItem>
-                  ))}
-                </MenuRadioGroup>
-              </Menu>
+                  <MenuLabel>{t('user.filter')}</MenuLabel>
+                  <MenuRadioGroup
+                    value={activePlayer === undefined ? '' : playerOptionValue(activePlayer)}
+                    onChange={(value) =>
+                      navigate({
+                        player: value ? playerFromOption(value) : undefined,
+                        account: undefined,
+                      })
+                    }
+                  >
+                    <MenuRadioItem value="">{t('user.all')}</MenuRadioItem>
+                    {players.map((player) => {
+                      const value = playerOptionValue(player)
+                      return (
+                        <MenuRadioItem key={value} value={value}>
+                          {playerName(t, player, users)}
+                        </MenuRadioItem>
+                      )
+                    })}
+                  </MenuRadioGroup>
+                </Menu>
+                <IconButton
+                  className="gh-user-manage"
+                  label={t('user.manage')}
+                  icon={<SettingsIcon className="size-4" />}
+                  aria-haspopup="dialog"
+                  data-state={action === 'users' ? 'open' : undefined}
+                  disabled={!archive}
+                  onClick={(event) => openAction('users', event.currentTarget)}
+                />
+              </div>
             ) : (
               <GameAccountSelect
                 t={t}
@@ -492,7 +535,9 @@ export function Panel({
         <Dialog
           open
           title={t(actionTitles[action])}
-          closeLabel={t(action === 'accounts' || refreshing ? 'close' : 'cancel')}
+          closeLabel={t(
+            action === 'accounts' || action === 'users' || refreshing ? 'close' : 'cancel',
+          )}
           onClose={closeAction}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -500,14 +545,59 @@ export function Panel({
             target?.focus()
           }}
         >
-          {action === 'accounts' ? (
+          {action === 'users' ? (
+            users !== undefined ? (
+              <UserManager
+                t={t}
+                call={call}
+                users={users}
+                accounts={accounts}
+                avatars={avatars}
+                onUserSaved={(user) => {
+                  setUsers((before = []) => {
+                    const index = before.findIndex(({ id }) => id === user.id)
+                    return index === -1 ? [...before, user] : before.with(index, user)
+                  })
+                  loadArchive()
+                }}
+                onUserDeleted={(id) => {
+                  setUsers((before) => before?.filter((user) => user.id !== id))
+                  setView((before) =>
+                    before.player === id ? { ...before, player: undefined } : before,
+                  )
+                  loadArchive()
+                }}
+                onAccountAssigned={(account) => {
+                  rememberAccount(account)
+                  loadArchive()
+                }}
+              />
+            ) : usersError === undefined ? (
+              <p className="gh-muted" role="status">
+                {t('user.loading')}
+              </p>
+            ) : (
+              <div className="gh-status" role="alert" data-tone="error">
+                <span className="flex-1">
+                  {usersError instanceof GachaError && usersError.code === 'invalid-request'
+                    ? t('user.hostOutdated')
+                    : errorLabel(t, usersError)}
+                </span>
+                <button type="button" className="gh-link" onClick={loadArchive}>
+                  {t('retry')}
+                </button>
+              </div>
+            )
+          ) : action === 'accounts' ? (
             <AccountManager
               t={t}
               call={call}
               game={overview ? undefined : page}
               accounts={actionAccounts}
+              knownAccounts={accounts}
               avatars={avatars}
               initialPlayer={actionPlayer}
+              users={users}
               onAdded={onAccountAdded}
               onRefreshInfo={accountInfo.refresh}
               onSave={(account, reauthenticated) => {
@@ -557,6 +647,7 @@ export function Panel({
               initialGame={transferGame}
               initialAccount={currentAccount?.id}
               player={actionPlayer}
+              users={users}
               accounts={actionAccounts}
               onImported={({ added, duplicates }) => {
                 setNotice({

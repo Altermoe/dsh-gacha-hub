@@ -1,6 +1,12 @@
 import type { Game } from './preferences.js'
 
 export type AccountId = `${Game}_${string}`
+export type PlayerId = string | null
+
+export interface UserProfile {
+  id: string
+  name: string
+}
 
 export interface DrawRecord {
   id: string
@@ -24,14 +30,15 @@ export interface AccountHistory {
 export interface Account extends AccountHistory {
   id: AccountId
   game: Game
-  player: string
+  /** Local user ID, or null when unassigned. The empty string identifies the built-in user. */
+  player: PlayerId
   alias: string
   lastSync?: string | undefined
   /** Newest record returned by each online pool query, including overlapping banners. */
   historyHeads?: Record<string, string> | undefined
 }
 
-export type AccountEdit = Pick<Account, 'id' | 'alias'> & { player?: string | undefined }
+export type AccountEdit = Pick<Account, 'id' | 'alias'> & { player?: PlayerId | undefined }
 
 export const defaultPlayer = ''
 export const profileNameLimit = 32
