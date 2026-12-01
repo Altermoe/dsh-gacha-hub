@@ -162,12 +162,23 @@ export function Panel({
     setAction(item)
   }
 
-  function rememberAccount(account: Account) {
+  const rememberAccount = useCallback((account: Account) => {
     setArchive((before = []) => {
       const index = before.findIndex(({ id }) => id === account.id)
       return index === -1 ? [...before, account] : before.with(index, account)
     })
-  }
+  }, [])
+
+  const onAccountAdded = useCallback(
+    (account: Account) => {
+      rememberAccount(account)
+      setView({ page: account.game, player: account.player, account: account.id })
+      setNotice({ label: 'account.login.saved', params: {} })
+      setAction(null)
+      loadArchive()
+    },
+    [loadArchive, rememberAccount],
+  )
 
   const actionTitle =
     action === 'accounts' ? t('account.manage') : action ? t(`${action}.preview`) : ''
@@ -423,6 +434,8 @@ export function Panel({
               t={t}
               call={call}
               accounts={page === 'overview' ? playerAccounts : gameAccounts}
+              initialPlayer={view.player}
+              onAdded={onAccountAdded}
               onSave={(account) => {
                 rememberAccount(account)
                 if (account.id === contextAccount?.id && view.player !== undefined) {

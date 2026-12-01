@@ -8,3 +8,6 @@ coverage/
 .env
 .env.*
 !.env.example
+/login/*
+!/login/miyoushe.v1.enc
+!/login/LICENSE.TeyvatGuide

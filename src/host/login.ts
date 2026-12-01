@@ -1,0 +1,256 @@
+import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { accountId } from '../archive.js'
+import { GachaError } from '../bridge.js'
+import {
+  loginMethods,
+  type LoginMethod,
+  type LoginProgress,
+  type LoginRequest,
+  type LoginStart,
+} from '../login.js'
+import type { ArchiveStore } from './archive-store.js'
+import type { LoginProvider, ProviderStep } from './login-provider.js'
+import { gameSchema, profileNameSchema, uidSchema } from './records.js'
+
+const opaque = z.string().min(1).max(8192)
+const geetestProof = z.union([
+  z.strictObject({
+    geetest_challenge: opaque,
+    geetest_validate: opaque,
+    geetest_seccode: opaque,
+  }),
+  z.strictObject({
+    lot_number: opaque,
+    captcha_output: opaque,
+    pass_token: opaque,
+    gen_time: opaque,
+  }),
+])
+const flowId = z.uuidv4()
+const phone = z
+  .string()
+  .trim()
+  .regex(/^(?:\+86[ -]?)?1[3-9]\d{9}$/)
+  .transform((value) => value.slice(-11))
+const cookie = z
+  .string()
+  .max(8192)
+  .refine((value) => !value.includes('\0'))
+  .trim()
+  .min(1)
+
+export const loginRequestSchema = z.union([
+  z.object({ action: z.literal('start'), method: z.literal('qr') }),
+  z.object({ action: z.literal('start'), method: z.literal('sms'), phone }),
+  z.object({ action: z.literal('start'), method: z.literal('cookie'), cookie }),
+  z.object({ action: z.literal('poll'), id: flowId }),
+  z.object({
+    action: z.literal('verify'),
+    id: flowId,
+    code: z
+      .string()
+      .trim()
+      .regex(/^\d{4,8}$/),
+  }),
+  z.object({ action: z.literal('challenge'), id: flowId, proof: geetestProof }),
+  z.object({ action: z.literal('cancel'), id: flowId }),
+  z.object({
+    action: z.literal('save'),
+    id: flowId,
+    game: gameSchema,
+    uid: uidSchema,
+    player: profileNameSchema,
+  }),
+]) satisfies z.ZodType<LoginRequest>
+
+const qrUrl = opaque.refine((value) => {
+  const url = URL.parse(value)
+  return url?.protocol === 'https:' && !url.username && !url.password
+})
+const challenge = z.discriminatedUnion('version', [
+  z.object({ version: z.literal(3), id: opaque, challenge: opaque }),
+  z.object({ version: z.literal(4), id: opaque, riskType: opaque, sessionId: opaque }),
+])
+const role = z.object({
+  game: gameSchema,
+  uid: uidSchema,
+  region: z.string().min(1).max(64),
+  regionName: z.string().max(128),
+  nickname: z.string().max(128),
+})
+const state = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('qr'), url: qrUrl, scanned: z.boolean() }),
+  z.object({ status: z.literal('sms') }),
+  z.object({ status: z.literal('challenge'), challenge }),
+  z.object({ status: z.literal('roles'), roles: z.array(role).max(64) }),
+])
+
+const continuationAction = { qr: 'poll', sms: 'verify', challenge: 'challenge' } as const
+const providerErrorCodes = [
+  'login-failed',
+  'login-expired',
+  'invalid-credentials',
+  'rate-limit',
+  'no-account',
+]
+const flowTtl = 5 * 60_000
+const flowLimit = 16
+const smsInterval = 30_000
+const pollInterval = 1_000
+
+interface Flow {
+  controller: AbortController
+  timeout: NodeJS.Timeout
+  step?: ProviderStep
+  busy: boolean
+  pollAfter: number
+}
+
+async function requestStep(
+  request: () => Promise<ProviderStep>,
+  signal: AbortSignal,
+): Promise<ProviderStep> {
+  try {
+    signal.throwIfAborted()
+    const step = await request()
+    signal.throwIfAborted()
+    const view = state.parse(step.view)
+    if (view.status === 'roles') {
+      if (!view.roles.length) throw new GachaError('no-account')
+      return { view }
+    }
+    if ('resume' in step && typeof step.resume === 'function') {
+      return { view, resume: step.resume.bind(step) }
+    }
+    throw new GachaError('login-failed')
+  } catch (error) {
+    signal.throwIfAborted()
+    throw new GachaError(
+      error instanceof GachaError && providerErrorCodes.includes(error.code)
+        ? error.code
+        : 'login-failed',
+    )
+  }
+}
+
+export function createLoginHandler(
+  provider: Promise<LoginProvider | undefined>,
+  lifetime: AbortSignal,
+) {
+  const ready = provider.catch(() => undefined)
+  const flows = new Map<string, Flow>()
+  let smsAfter = 0
+
+  function finish(id: string) {
+    const flow = flows.get(id)
+    if (!flow) return
+    flows.delete(id)
+    clearTimeout(flow.timeout)
+    flow.controller.abort(new GachaError('login-expired'))
+  }
+
+  lifetime.addEventListener('abort', () => flows.forEach((_flow, id) => finish(id)), { once: true })
+
+  async function start(input: LoginStart, signal: AbortSignal): Promise<LoginProgress> {
+    const adapter = await ready
+    signal.throwIfAborted()
+    if (!adapter) throw new GachaError('login-unavailable')
+    if (flows.size >= flowLimit) throw new GachaError('rate-limit')
+    if (input.method === 'sms') {
+      const now = performance.now()
+      if (now < smsAfter) throw new GachaError('rate-limit')
+      smsAfter = now + smsInterval
+    }
+
+    const id = randomUUID()
+    const flow: Flow = {
+      controller: new AbortController(),
+      timeout: setTimeout(() => finish(id), flowTtl).unref(),
+      busy: false,
+      pollAfter: 0,
+    }
+    flows.set(id, flow)
+    const operation = AbortSignal.any([signal, flow.controller.signal])
+    try {
+      flow.step = await requestStep(() => adapter.start(input, operation), operation)
+      operation.throwIfAborted()
+      return { ...flow.step.view, id }
+    } catch (error) {
+      finish(id)
+      throw error
+    }
+  }
+
+  return {
+    async methods(): Promise<readonly LoginMethod[]> {
+      return (await ready) && !lifetime.aborted ? loginMethods : []
+    },
+    async run(
+      input: LoginRequest,
+      store: ArchiveStore,
+      transport: AbortSignal,
+    ): Promise<LoginProgress> {
+      const signal = AbortSignal.any([transport, lifetime])
+      signal.throwIfAborted()
+      if (input.action === 'start') return start(input, signal)
+      const { id } = input
+      if (input.action === 'cancel') {
+        finish(id)
+        return { status: 'cancelled' }
+      }
+      const flow = flows.get(id)
+      const step = flow?.step
+      if (!flow || !step) throw new GachaError('login-expired')
+      if (flow.busy) throw new GachaError('rate-limit')
+
+      const operation = AbortSignal.any([signal, flow.controller.signal])
+      flow.busy = true
+      try {
+        if (input.action === 'save') {
+          const { game, uid, player } = input
+          if (
+            step.view.status !== 'roles' ||
+            !step.view.roles.some((role) => role.game === game && role.uid === uid)
+          ) {
+            throw new GachaError('invalid-request')
+          }
+          await store.merge(game, { uid, timezone: 8, records: [] }, player, operation)
+          const account = store.get(accountId(game, uid))
+          if (!account) throw new GachaError('storage')
+          finish(id)
+          return { status: 'saved', account }
+        }
+
+        if (!('resume' in step) || input.action !== continuationAction[step.view.status]) {
+          throw new GachaError('invalid-request')
+        }
+        if (input.action === 'challenge' && step.view.status === 'challenge') {
+          const isV3Proof = 'geetest_challenge' in input.proof
+          if (isV3Proof !== (step.view.challenge.version === 3)) {
+            throw new GachaError('invalid-request')
+          }
+        }
+        if (input.action === 'poll') {
+          const now = performance.now()
+          if (now < flow.pollAfter) throw new GachaError('rate-limit')
+          flow.pollAfter = now + pollInterval
+        }
+        const { id: _id, ...continuation } = input
+        flow.step = await requestStep(() => step.resume(continuation, operation), operation)
+        operation.throwIfAborted()
+        return { ...flow.step.view, id }
+      } catch (error) {
+        if (
+          signal.aborted ||
+          (error instanceof GachaError && ['login-expired', 'no-account'].includes(error.code))
+        ) {
+          finish(id)
+        }
+        throw error
+      } finally {
+        flow.busy = false
+      }
+    },
+  }
+}

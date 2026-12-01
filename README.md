@@ -95,9 +95,10 @@ dsh plugin --profile web add "link:$PWD"
 1. 从左侧进入**原神**或**崩铁**，点击**导入**，打开 UIGF 4.0–4.2 JSON 文件并确认要写入的 UID。
    导入时按原始记录 ID 去重。**导出**按所选账号下载完整的 UIGF v4.2 历史。[UIGF 规范](https://uigf.org/zh/standards/uigf.html)
 2. 在**账号管理器**编辑已有账号的别名和玩家名。留空玩家名时归入「我」。顶部**添加账号**菜单
-   展示添加 cookie、扫码登录和验证码登录三个占位项。
+   在 Host 加载登录适配器后提供米游社扫码、短信验证码和 Cookie 登录。登录后选择原神或崩铁的国服角色，
+   建档并打开该角色。Cookie 登录需要 `stoken`、`mid` 和账号 ID。
 
-操作栏的**增量刷新**和**全量刷新**待账号登录接入后开放。
+操作栏的**增量刷新**和**全量刷新**待在线抽卡同步接入后开放。
 DSH Web 的 `connection`、`webServer` 和 `storageDomain` 服务为面板提供传输和存档。
 
 ### 热更新开发
@@ -142,6 +143,22 @@ checkout 调整：
 
 `dsh-gacha-hub/mihoyo` 导出 `createMihoyoService`，提供历史请求、原神国服米游社扫码和角色授权接口。
 App 请求头由调用方提供。
+
+### 加密登录适配器
+
+GitHub 和插件包包含 `login/miyoushe.v1.enc`。将配套的 32 字节原始密钥文件安全交给运行 DSH Host 的
+用户，并在 Host 进程环境中设置 `GACHA_HUB_LOGIN_KEY_FILE` 为文件的绝对路径。重启 Host 后打开账号管理器。
+未配置密钥或密钥与密文不匹配时，登录入口不可用，仍可使用 UIGF 导入、导出和账号编辑。
+
+维护适配器时，将自包含的 Node ESM 实现和密钥保存在仓库外。对接契约见
+[`src/host/login-provider.ts`](src/host/login-provider.ts)。从仓库运行以下命令更新密文。首次使用时会创建
+限制为当前用户读写的密钥文件，后续使用同一路径会复用密钥。
+
+```bash
+pnpm run login:encrypt /absolute/private/miyoushe.mjs /absolute/private/miyoushe.key
+```
+
+随密文保留 [TeyvatGuide 的 MIT 许可](login/LICENSE.TeyvatGuide)。
 
 ## 提交规范
 

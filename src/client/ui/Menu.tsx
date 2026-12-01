@@ -39,12 +39,14 @@ export function MenuLabel({ children }: { children: ReactNode }) {
 export function MenuItem({
   children,
   disabled = false,
+  onSelect,
 }: {
   children: ReactNode
   disabled?: boolean
+  onSelect?: () => void
 }) {
   return (
-    <DropdownMenu.Item className="gh-menu-item" disabled={disabled}>
+    <DropdownMenu.Item className="gh-menu-item" disabled={disabled} onSelect={onSelect}>
       {children}
     </DropdownMenu.Item>
   )

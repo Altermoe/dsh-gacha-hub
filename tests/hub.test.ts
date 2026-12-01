@@ -191,6 +191,18 @@ test('rejects non-owner and disconnected imports without creating archives', asy
   assert.deepEqual(await call('archive', null), [])
 })
 
+test('keeps login capabilities and requests behind the owner RPC gate', async () => {
+  const { call, handler } = fixture()
+  const request = { action: 'start', method: 'qr' } as const
+  const guest = { principal: { kind: 'remote' } }
+  const denied = { ok: false, error: { code: 'unavailable', message: 'unavailable', details: {} } }
+  assert.deepEqual(await handler('login-methods', null, signal, guest), denied)
+  assert.deepEqual(await handler('login', request, signal, guest), denied)
+  assert.deepEqual(await call('login-methods', null), [])
+  await assert.rejects(call('login', request), { code: 'login-unavailable' })
+  assert.deepEqual(await call('archive', null), [])
+})
+
 test('uses saved history for game filtering and rolling month totals', async () => {
   const { call } = fixture()
   for (const game of games)

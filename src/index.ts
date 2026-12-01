@@ -3,6 +3,8 @@ import Schema from '@deepseek-ai/schemastery'
 import { channel } from './bridge.js'
 import { archiveDomain, createArchiveStore, type AccountTable } from './host/archive-store.js'
 import { createHubHandler, type Handler } from './host/hub.js'
+import { createLoginHandler } from './host/login.js'
+import { loadLoginProvider } from './host/login-provider.js'
 import { defaultHistoryLimit, defaultPage, historyLimitRange, pages } from './preferences.js'
 
 export const name = 'gacha-hub'
@@ -37,6 +39,10 @@ export function apply(ctx: Context): void {
     const lifetime = new AbortController()
     const domain = storageDomain.open(archiveDomain)
     const archive = domain.then((opened) => createArchiveStore(opened.table('accounts')))
+    const login = createLoginHandler(
+      loadLoginProvider().catch(() => undefined),
+      lifetime.signal,
+    )
     // The first RPC can arrive after the storage open has already settled.
     void archive.catch(() => undefined)
     scope.effect(
@@ -47,6 +53,6 @@ export function apply(ctx: Context): void {
       },
       'gacha-hub: archive',
     )
-    connection.rpc.handle(channel, createHubHandler(archive, lifetime.signal))
+    connection.rpc.handle(channel, createHubHandler(archive, lifetime.signal, login))
   })
 }

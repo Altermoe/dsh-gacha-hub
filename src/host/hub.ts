@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { accountId, compareDraws } from '../archive.js'
 import { GachaError, type ErrorCode, type HubEndpoints } from '../bridge.js'
 import type { ArchiveStore } from './archive-store.js'
+import { createLoginHandler, loginRequestSchema } from './login.js'
 import { accountIdSchema, gameSchema, profileNameSchema, uidSchema } from './records.js'
 import { exportUigf, readUigf } from './uigf.js'
 
@@ -16,6 +17,7 @@ export type Handler = (
 >
 
 const fileRequest = z.object({ game: gameSchema, contents: z.string() })
+type LoginHandler = ReturnType<typeof createLoginHandler>
 const handlers = {
   archive: {
     schema: z.null(),
@@ -73,6 +75,14 @@ const handlers = {
     schema: z.object({ id: accountIdSchema, alias: profileNameSchema, player: profileNameSchema }),
     run: (input, store, signal) => store.edit(input, signal),
   },
+  'login-methods': {
+    schema: z.null(),
+    run: (_input, _store, _signal, login) => login.methods(),
+  },
+  login: {
+    schema: loginRequestSchema,
+    run: (input, store, signal, login) => login.run(input, store, signal),
+  },
 } satisfies {
   [K in keyof HubEndpoints]: {
     schema: z.ZodType<HubEndpoints[K]['input']>
@@ -80,6 +90,7 @@ const handlers = {
       input: HubEndpoints[K]['input'],
       store: ArchiveStore,
       signal: AbortSignal,
+      login: LoginHandler,
     ) => HubEndpoints[K]['output'] | Promise<HubEndpoints[K]['output']>
   }
 }
@@ -93,6 +104,7 @@ async function dispatch<K extends keyof HubEndpoints>(
   payload: unknown,
   store: ArchiveStore,
   signal: AbortSignal,
+  login: LoginHandler,
 ) {
   const schema = handlers[endpoint].schema as z.ZodType<HubEndpoints[K]['input']>
   const parsed = schema.safeParse(payload)
@@ -101,11 +113,16 @@ async function dispatch<K extends keyof HubEndpoints>(
     input: HubEndpoints[K]['input'],
     store: ArchiveStore,
     signal: AbortSignal,
+    login: LoginHandler,
   ) => unknown
-  return run(parsed.data, store, signal)
+  return run(parsed.data, store, signal, login)
 }
 
-export function createHubHandler(archive: Promise<ArchiveStore>, lifetime: AbortSignal): Handler {
+export function createHubHandler(
+  archive: Promise<ArchiveStore>,
+  lifetime: AbortSignal,
+  login = createLoginHandler(Promise.resolve(undefined), lifetime),
+): Handler {
   return async (endpoint, payload, transport, peer) => {
     if (peer.principal.kind !== 'owner') return failure('unavailable')
     if (!Object.hasOwn(handlers, endpoint)) return failure('invalid-request')
@@ -114,7 +131,7 @@ export function createHubHandler(archive: Promise<ArchiveStore>, lifetime: Abort
       signal.throwIfAborted()
       const store = await archive
       signal.throwIfAborted()
-      const value = await dispatch(endpoint as keyof HubEndpoints, payload, store, signal)
+      const value = await dispatch(endpoint as keyof HubEndpoints, payload, store, signal, login)
       return { ok: true, value }
     } catch (error) {
       if (signal.aborted) return failure('unavailable')

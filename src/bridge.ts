@@ -1,4 +1,5 @@
 import type { Account, AccountEdit, AccountId } from './archive.js'
+import type { LoginMethod, LoginProgress, LoginRequest } from './login.js'
 import type { Game } from './preferences.js'
 
 export const channel = '/gacha-hub'
@@ -13,6 +14,10 @@ export const errorCodes = [
   'no-account',
   'rate-limit',
   'sync-failed',
+  'login-unavailable',
+  'login-failed',
+  'login-expired',
+  'invalid-credentials',
   'invalid-file',
   'no-game-in-file',
   'storage',
@@ -57,6 +62,8 @@ export interface HubEndpoints {
   }
   export: { input: { game: Game; ids: AccountId[] }; output: string }
   'save-account': { input: AccountEdit; output: Account }
+  'login-methods': { input: null; output: readonly LoginMethod[] }
+  login: { input: LoginRequest; output: LoginProgress }
 }
 
 export type HubCall = <K extends keyof HubEndpoints>(

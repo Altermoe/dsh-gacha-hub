@@ -136,6 +136,12 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   // Radix primitives are bundled; only the shell's React modules stay external.
   assert.deepEqual(requestedModules(code), bundleModules)
   assert.ok(!code.includes('@deepseek-ai/dsh-client-ui-primitives'))
+  for (const name of ['client.js', 'client.js.map']) {
+    assert.doesNotMatch(
+      await readFile(join(output, name), 'utf8'),
+      /GACHA_HUB_LOGIN_KEY_FILE|miyoushe\.v1\.enc|createLoginProvider/,
+    )
+  }
   // Utilities and the scoped normalize sheet are compiled into the bundle;
   // no separate CSS asset is emitted.
   assert.match(code, /--dsw-alias-bg-base/)

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { channel, errorCodes, GachaError, type HubCall, type HubEndpoints } from '../bridge.js'
 
 export interface ClientRpc {
@@ -28,9 +28,9 @@ export function connectHub(rpc: ClientRpc): HubCall {
 export function useRequest() {
   const controller = useRef<AbortController>()
   useEffect(() => () => controller.current?.abort(), [])
-  return () => {
+  return useCallback(() => {
     controller.current?.abort()
     controller.current = new AbortController()
     return controller.current.signal
-  }
+  }, [])
 }

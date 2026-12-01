@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   defaultPlayer,
   profileNameLimit,
@@ -7,7 +7,9 @@ import {
   type AccountId,
 } from '../archive.js'
 import { type HubCall, type HubEndpoints, type MergeResult } from '../bridge.js'
+import type { LoginMethod } from '../login.js'
 import { games, type Game } from '../preferences.js'
+import { AccountLogin, loginMethodLabels } from './AccountLogin.js'
 import { useRequest } from './bridge.js'
 import {
   accountLabel,
@@ -358,30 +360,90 @@ export function AccountManager({
   t,
   call,
   accounts,
+  initialPlayer,
+  onAdded,
   onSave,
 }: {
   t: Translate
   call: HubCall
   accounts: readonly Account[]
+  initialPlayer: string | undefined
+  onAdded: (account: Account) => void
   onSave: (account: Account) => void
 }) {
+  const [method, setMethod] = useState<LoginMethod>()
+  const [methods, setMethods] = useState<readonly LoginMethod[]>()
+  const [error, setError] = useState<unknown>()
+  const addButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void call('login-methods', null, controller.signal).then(
+      (available) => {
+        if (controller.signal.aborted) return
+        setMethods(available)
+        setError(undefined)
+      },
+      (cause: unknown) => {
+        if (!controller.signal.aborted) setError(cause)
+      },
+    )
+    return () => controller.abort()
+  }, [call])
+
+  useEffect(() => {
+    if (method === undefined && returnFocus.current) {
+      addButton.current?.focus()
+      returnFocus.current = false
+    }
+  }, [method])
+
+  if (method !== undefined) {
+    return (
+      <AccountLogin
+        t={t}
+        call={call}
+        method={method}
+        initialPlayer={initialPlayer}
+        onAdded={onAdded}
+        onBack={() => {
+          returnFocus.current = true
+          setMethod(undefined)
+        }}
+      />
+    )
+  }
+
   return (
     <div className="gh-account-list">
       <div className="gh-toolbar">
         <Menu
           trigger={
-            <Button variant="primary">
+            <Button ref={addButton} variant="primary">
               {t('account.add')}
               <ChevronDownIcon className="size-3 shrink-0" />
             </Button>
           }
         >
           <MenuLabel>{t('account.add.methods')}</MenuLabel>
-          <MenuItem disabled>{t('account.add.cookie')}</MenuItem>
-          <MenuItem disabled>{t('account.add.qr')}</MenuItem>
-          <MenuItem disabled>{t('account.add.code')}</MenuItem>
+          {(['cookie', 'qr', 'sms'] as const).map((choice) => (
+            <MenuItem
+              key={choice}
+              disabled={!methods?.includes(choice)}
+              onSelect={() => setMethod(choice)}
+            >
+              {t(loginMethodLabels[choice])}
+            </MenuItem>
+          ))}
         </Menu>
       </div>
+      {methods?.length === 0 && <p className="gh-muted">{t('error.login-unavailable')}</p>}
+      {error !== undefined && (
+        <p className="text-sm text-danger" role="alert">
+          {errorLabel(t, error)}
+        </p>
+      )}
       {accounts.length === 0 && <p className="gh-muted">{t('account.none')}</p>}
       {games.map((game) => {
         const group = accounts.filter((account) => account.game === game)
