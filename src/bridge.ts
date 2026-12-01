@@ -15,6 +15,7 @@ export const errorCodes = [
   'no-account',
   'rate-limit',
   'sync-failed',
+  'refresh-cancelled',
   'login-host-outdated',
   'login-unavailable',
   'login-failed',
@@ -60,6 +61,12 @@ export interface MergeResult {
 export const refreshModes = ['incremental', 'full'] as const
 export type RefreshMode = (typeof refreshModes)[number]
 
+export type RefreshProgress =
+  | { stage: 'authorizing' }
+  | { stage: 'fetching'; pool: string; page: number; completedPools: number; totalPools: number }
+  | { stage: 'saving' }
+  | { stage: 'cancelling' }
+
 export interface AccountStatus {
   state: 'valid' | 'missing' | 'expired' | 'unavailable' | 'error'
   avatarUrl?: string
@@ -81,7 +88,14 @@ export interface HubEndpoints {
     output: Partial<Record<AccountId, AccountStatus>>
   }
   'refresh-accounts': { input: null; output: readonly AccountId[] }
-  refresh: { input: { id: AccountId; mode: RefreshMode }; output: MergeResult }
+  refresh: {
+    input: { id: AccountId; mode: RefreshMode; requestId?: string | undefined }
+    output: MergeResult
+  }
+  'refresh-progress': {
+    input: { requestId: string; cancel?: true }
+    output: RefreshProgress | null
+  }
   'preview-import': {
     input: { game: Game; contents: string }
     output: { rows: ImportRow[]; otherGame: boolean }

@@ -3,14 +3,14 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import { createElement, type ReactElement } from 'react'
 import { accountId, type Account } from '../src/archive.js'
-import type { HubCall } from '../src/bridge.js'
+import { GachaError, type HubCall, type RefreshProgress } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/AccountManager.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
-import { RefreshForm } from '../src/client/RefreshPanel.js'
+import { RefreshActivity, RefreshForm } from '../src/client/RefreshPanel.js'
 import { getPlayerScope } from '../src/client/view.js'
 import type { DiagnosticEntry } from '../src/diagnostics.js'
 import { games } from '../src/preferences.js'
@@ -184,16 +184,20 @@ test('refresh uses only signed-in roles in the visible scope and requires a choi
     const t: Translate = (key, params) =>
       dictionary[key].replace('{uid}', String(params?.uid ?? ''))
     for (const mode of ['full', 'incremental'] as const) {
-      const render = (visible: Account[], eligible: Account[]) =>
+      const render = (
+        visible: Account[],
+        eligible: Account[],
+        failed?: { account: Account; error: unknown },
+      ) =>
         renderToStaticMarkup(
           createElement(RefreshForm, {
             t,
-            call,
             mode,
             accounts: visible,
             availableIds: eligible.map(({ id }) => id),
+            failed,
             onManage: () => assert.fail(),
-            onComplete: () => assert.fail(),
+            onStart: () => assert.fail(),
           }),
         )
 
@@ -215,7 +219,80 @@ test('refresh uses only signed-in roles in the visible scope and requires a choi
       assert.match(multiple, /role="combobox"/)
       assert.ok(multiple.includes(t('account.login.rolePlaceholder')))
       assert.match(multiple, /<button\b[^>]*type="submit"[^>]*disabled/)
+      const failed = render(accounts, accounts, {
+        account: starRail,
+        error: new GachaError('invalid-credentials'),
+      })
+      assert.ok(failed.includes(t('account.uid', { uid: starRail.uid })))
+      assert.ok(failed.includes(t('refresh.signInAgain')))
+      assert.ok(failed.includes(t('account.manage')))
+      assert.doesNotMatch(failed, /<button\b[^>]*type="submit"[^>]*disabled/)
     }
+  }
+})
+
+test('refresh activity shows current work, accessible pool progress and separate hide and cancel buttons', () => {
+  const game = 'star-rail'
+  const uid = '100000001'
+  const account: Account = {
+    id: accountId(game, uid),
+    game,
+    uid,
+    alias: 'Test role',
+    player: '',
+    timezone: 8,
+    records: [],
+  }
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (key, params) =>
+      dictionary[key].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
+    const render = (progress: RefreshProgress, canCancel: boolean, cancelError?: GachaError) =>
+      renderToStaticMarkup(
+        createElement(RefreshActivity, {
+          t,
+          account,
+          progress,
+          canCancel,
+          cancelError,
+          onCancel: () => assert.fail(),
+          onClose: () => assert.fail(),
+        }),
+      )
+
+    const fetching = render(
+      { stage: 'fetching', pool: '12', page: 3, completedPools: 2, totalPools: 6 },
+      true,
+    )
+    assert.ok(fetching.includes(account.alias))
+    assert.ok(fetching.includes(t('refresh.fetching', { pool: t('pool.lightCone'), page: 3 })))
+    assert.ok(fetching.includes(`aria-label="${t('refresh.progress')}"`))
+    assert.match(fetching, /role="progressbar"[^>]*aria-valuemax="6"[^>]*aria-valuenow="2"/)
+    assert.ok(
+      fetching.includes(
+        `aria-valuetext="${t('refresh.poolsComplete', { completed: 2, total: 6 })}"`,
+      ),
+    )
+    assert.equal(fetching.match(/data-state="complete"/g)?.length, 2)
+    assert.equal(fetching.match(/data-state="active"/g)?.length, 1)
+    assert.ok(fetching.includes(t('refresh.background')))
+    assert.ok(fetching.includes(t('refresh.cancel')))
+    assert.doesNotMatch(fetching, /disabled/)
+    assert.ok(fetching.indexOf(t('refresh.background')) < fetching.indexOf(t('refresh.cancel')))
+
+    for (const stage of ['authorizing', 'cancelling'] as const) {
+      const indeterminate = render({ stage }, false)
+      assert.ok(indeterminate.includes(t(`refresh.${stage}`)))
+      assert.doesNotMatch(indeterminate, /aria-valuenow/)
+      assert.match(indeterminate, /<button\b[^>]*gh-btn-danger[^>]*disabled/)
+    }
+    const saving = render({ stage: 'saving' }, false)
+    assert.ok(saving.includes(t('refresh.saving')))
+    assert.match(saving, /role="progressbar"[^>]*aria-valuemax="6"[^>]*aria-valuenow="6"/)
+    assert.match(saving, /<button\b[^>]*gh-btn-danger[^>]*disabled/)
+    const cancelFailed = render({ stage: 'authorizing' }, true, new GachaError('unavailable'))
+    assert.match(cancelFailed, /role="alert"/)
+    assert.ok(cancelFailed.includes(t('error.unavailable')))
+    assert.doesNotMatch(cancelFailed, /disabled/)
   }
 })
 

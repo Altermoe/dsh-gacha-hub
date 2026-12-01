@@ -1,8 +1,8 @@
 import en from '../../locale/en.json' with { type: 'json' }
 import zh from '../../locale/zh.json' with { type: 'json' }
-import type { Account } from '../archive.js'
+import { poolGroup, type Account } from '../archive.js'
 import { GachaError } from '../bridge.js'
-import type { Page } from '../preferences.js'
+import type { Game, Page } from '../preferences.js'
 
 const english = { ...en.ui, panelTitle: en.meta.title, panelDescription: en.meta.description }
 const chinese: typeof english = {
@@ -16,6 +16,29 @@ export type Label = keyof typeof english
 export type Translate = (key: Label, params?: Record<string, string | number>) => string
 
 export const formatCount = new Intl.NumberFormat('en').format
+
+const poolLabels: Record<Game, Record<string, Label>> = {
+  genshin: {
+    '100': 'pool.beginner',
+    '200': 'pool.standard',
+    '301': 'pool.character',
+    '302': 'pool.weapon',
+    '500': 'pool.chronicled',
+  },
+  'star-rail': {
+    '1': 'pool.standard',
+    '2': 'pool.beginner',
+    '11': 'pool.character',
+    '12': 'pool.lightCone',
+    '21': 'pool.collabCharacter',
+    '22': 'pool.collabLightCone',
+  },
+}
+
+export function poolName(t: Translate, game: Game, pool: string): string {
+  const label = poolLabels[game][poolGroup(game, pool)]
+  return label ? t(label) : t('pool.unknown', { pool })
+}
 
 export function pageName(t: Translate, page: Page): string {
   return t(page === 'overview' ? 'overview' : `game.${page}`)

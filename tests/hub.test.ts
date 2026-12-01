@@ -289,7 +289,13 @@ test('looks up avatars once per linked publisher account without validating cred
 
 test('reports when an already-loaded Host does not recognize a new endpoint', async () => {
   const { handler } = fixture()
-  const addedEndpoints = ['login-methods', 'account-avatars', 'account-status', 'delete-account']
+  const addedEndpoints = [
+    'login-methods',
+    'account-avatars',
+    'account-status',
+    'delete-account',
+    'refresh-progress',
+  ]
   const call = connectHub({
     call: (_channel, endpoint, payload, transport = signal) =>
       handler(
@@ -311,6 +317,10 @@ test('reports when an already-loaded Host does not recognize a new endpoint', as
     code: 'login-host-outdated',
   })
   await assert.rejects(call('delete-account', { id: genshinId }), { code: 'login-host-outdated' })
+  await assert.rejects(
+    call('refresh-progress', { requestId: '87e2ec02-94bb-41a8-a69e-7f2a82512af0' }),
+    { code: 'login-host-outdated' },
+  )
   await assert.rejects(call('login', { action: 'reauth', method: 'qr', target: genshinId }), {
     code: 'login-host-outdated',
   })

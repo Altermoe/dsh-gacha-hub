@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { accountId, poolTypes, type Account, type DrawRecord } from '../src/archive.js'
 import { GachaError } from '../src/bridge.js'
+import type { DiagnosticLogSnapshot } from '../src/diagnostics.js'
 import { createArchiveStore } from '../src/host/archive-store.js'
 import { readAccountHistory } from '../src/host/history.js'
 import { createHubHandler } from '../src/host/hub.js'
@@ -119,13 +121,17 @@ test('reads overlapping Genshin character banners once and accepts an empty veri
   })
 })
 
-function fixture(getPage: HistoryPageReader) {
+function fixture(
+  getPage: HistoryPageReader,
+  hooks: { authorize?: () => Promise<void>; save?: () => Promise<void> } = {},
+) {
   const initial = account('genshin', [saved('10', '100')])
   let current: Account | undefined = initial
   const store = createArchiveStore({
     entries: () => (current ? [[current.id, current]] : []),
     get: (id) => (id === current?.id ? current : undefined),
     async put(_id, next) {
+      await hooks.save?.()
       current = next
     },
     async delete(id) {
@@ -137,7 +143,13 @@ function fixture(getPage: HistoryPageReader) {
   const login = createLoginHandler(Promise.resolve(undefined), signal)
   const handle = createHubHandler(Promise.resolve(store), signal, () => ({
     signal,
-    login: { ...login, openHistory: async () => getPage },
+    login: {
+      ...login,
+      async openHistory() {
+        await hooks.authorize?.()
+        return getPage
+      },
+    },
   }))
   const input = { id: initial.id, mode: 'full' }
   return {
@@ -150,6 +162,117 @@ function fixture(getPage: HistoryPageReader) {
     },
   }
 }
+
+function pause() {
+  const reached = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  return {
+    reached: reached.promise,
+    resume: release.resolve,
+    async wait() {
+      reached.resolve()
+      await release.promise
+    },
+  }
+}
+
+test('reports authorization, pool and page progress, then lets the archive write finish', async () => {
+  const authorize = pause()
+  const nextPage = pause()
+  const nextPool = pause()
+  const save = pause()
+  const [first, second] = poolTypes.genshin
+  const totalPools = poolTypes.genshin.length
+  const { handle, input } = fixture(
+    async (pool, _id, page) => {
+      if (pool === first && page === 1) return { list: [row('21', pool)] }
+      if (pool === first && page === 2) await nextPage.wait()
+      if (pool === second && page === 1) await nextPool.wait()
+      return { list: [] }
+    },
+    { authorize: authorize.wait, save: save.wait },
+  )
+  const requestId = randomUUID()
+  const progress = (cancel?: true) =>
+    handle('refresh-progress', { requestId, cancel }, signal, owner)
+  const pending = handle('refresh', { ...input, requestId }, signal, owner)
+
+  await authorize.reached
+  assert.deepEqual(await progress(), { ok: true, value: { stage: 'authorizing' } })
+  const duplicate = await handle('refresh', { ...input, requestId }, signal, owner)
+  assert.equal(duplicate.ok, false)
+  assert.equal(duplicate.error.code, 'invalid-request')
+  authorize.resume()
+  await nextPage.reached
+  assert.deepEqual(await progress(), {
+    ok: true,
+    value: { stage: 'fetching', pool: first, page: 2, completedPools: 0, totalPools },
+  })
+
+  nextPage.resume()
+  await nextPool.reached
+  assert.deepEqual(await progress(), {
+    ok: true,
+    value: { stage: 'fetching', pool: second, page: 1, completedPools: 1, totalPools },
+  })
+
+  nextPool.resume()
+  await save.reached
+  assert.deepEqual(await progress(true), { ok: true, value: { stage: 'saving' } })
+  save.resume()
+  assert.deepEqual(await pending, { ok: true, value: { added: 1, duplicates: 0 } })
+  assert.deepEqual(await progress(), { ok: true, value: null })
+})
+
+test('only the owner can cancel a tracked refresh and no fetched pages are saved after cancellation', async () => {
+  const nextPage = pause()
+  const { handle, input, current } = fixture(async (pool, _id, page, operation) => {
+    if (page === 1) return { list: [row('21', pool)] }
+    await nextPage.wait()
+    assert.equal(operation.aborted, true)
+    return { list: [] }
+  })
+  const initial = current()
+  const requestId = randomUUID()
+  const pending = handle('refresh', { ...input, requestId }, signal, owner)
+  await nextPage.reached
+
+  const guest = { principal: { kind: 'remote' } }
+  const guestResult = await handle('refresh-progress', { requestId, cancel: true }, signal, guest)
+  assert.equal(guestResult.ok, false)
+  assert.equal(guestResult.error.code, 'unavailable')
+  assert.deepEqual(await handle('refresh-progress', { requestId }, signal, owner), {
+    ok: true,
+    value: {
+      stage: 'fetching',
+      pool: poolTypes.genshin[0],
+      page: 2,
+      completedPools: 0,
+      totalPools: poolTypes.genshin.length,
+    },
+  })
+  assert.deepEqual(await handle('refresh-progress', { requestId, cancel: true }, signal, owner), {
+    ok: true,
+    value: { stage: 'cancelling' },
+  })
+  nextPage.resume()
+  const result = await pending
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'refresh-cancelled')
+  assert.deepEqual(await handle('refresh-progress', { requestId }, signal, owner), {
+    ok: true,
+    value: null,
+  })
+  assert.deepEqual(current(), initial)
+
+  const log = await handle('diagnostic-log', null, signal, owner)
+  assert.ok(log.ok)
+  const { entries } = log.value as DiagnosticLogSnapshot
+  assert.equal(entries.length, 1)
+  assert.equal(entries[0]?.kind, 'operation')
+  assert.equal(entries[0]?.operation, 'refresh')
+  assert.equal(entries[0]?.outcome, 'cancelled')
+})
 
 test('a failed or cancelled refresh discards every page and preserves the previous success time', async () => {
   for (const failure of ['uid', 'pool', 'row', 'cursor', 'rate-limit', 'cancel']) {
@@ -246,6 +369,8 @@ test('rejects unauthorized, missing-account and invalid-mode requests before rea
   const guest = { principal: { kind: 'remote' } }
   for (const [ep, payload, peer, code] of [
     ['refresh', input, guest, 'unavailable'],
+    ['refresh-progress', { requestId: 'invalid' }, owner, 'invalid-request'],
+    ['refresh', { ...input, requestId: 'invalid' }, owner, 'invalid-request'],
     ['refresh-accounts', null, guest, 'unavailable'],
     ['refresh', { ...input, mode: 'other' }, owner, 'invalid-request'],
     ['refresh', { ...input, id: accountId('star-rail', uid) }, owner, 'no-account'],

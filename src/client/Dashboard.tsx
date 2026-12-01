@@ -1,31 +1,8 @@
 import { poolGroup } from '../archive.js'
 import type { Game } from '../preferences.js'
-import { accountLabel, formatCount, pageName, type Label, type Translate } from './copy.js'
+import { accountLabel, formatCount, pageName, poolName, type Translate } from './copy.js'
 import { Card } from './ui/Card.js'
 import { summarizeOverview, type Draw } from './view.js'
-
-const poolLabels: Record<Game, Record<string, Label>> = {
-  genshin: {
-    '100': 'pool.beginner',
-    '200': 'pool.standard',
-    '301': 'pool.character',
-    '302': 'pool.weapon',
-    '500': 'pool.chronicled',
-  },
-  'star-rail': {
-    '1': 'pool.standard',
-    '2': 'pool.beginner',
-    '11': 'pool.character',
-    '12': 'pool.lightCone',
-    '21': 'pool.collabCharacter',
-    '22': 'pool.collabLightCone',
-  },
-}
-
-function poolName(t: Translate, game: Game, pool: string): string {
-  const label = poolLabels[game][poolGroup(game, pool)]
-  return label ? t(label) : t('pool.unknown', { pool })
-}
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short' })
 const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })

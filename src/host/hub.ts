@@ -4,6 +4,11 @@ import type { ArchiveStore } from './archive-store.js'
 import { createDiagnosticLog } from './diagnostics.js'
 import { createLoginHandler } from './login.js'
 import { operations, type LoginHandler, type OperationEndpoint } from './operations.js'
+import {
+  createRefreshProgress,
+  refreshProgressSchema,
+  type TrackRefresh,
+} from './refresh-progress.js'
 
 export type Handler = (
   endpoint: string,
@@ -25,13 +30,14 @@ function invoke<K extends OperationEndpoint>(
   store: ArchiveStore,
   signal: AbortSignal,
   login: LoginHandler,
+  trackRefresh: TrackRefresh,
   setContext: (context: DiagnosticOperationContext) => void,
 ) {
   const handle = operations[endpoint]
   const parsed = handle.schema.safeParse(payload)
   if (!parsed.success) throw new GachaError('invalid-request')
   if (handle.context) setContext(handle.context(parsed.data))
-  return handle.invoke(parsed.data, store, signal, login)
+  return handle.invoke(parsed.data, store, signal, login, trackRefresh)
 }
 
 export interface OnlineSession {
@@ -45,6 +51,7 @@ export function createHubHandler(
   getSession?: () => OnlineSession | undefined,
 ): Handler {
   const diagnostics = createDiagnosticLog()
+  const refreshProgress = createRefreshProgress()
   const offline = createLoginHandler(Promise.resolve(undefined), lifetime)
   return async (endpoint, payload, transport, peer) => {
     if (peer.principal.kind !== 'owner') return failure('unavailable')
@@ -52,6 +59,13 @@ export function createHubHandler(
       if (transport.aborted || lifetime.aborted) return failure('unavailable')
       if (payload !== null) return failure('invalid-request')
       return { ok: true, value: diagnostics.snapshot() }
+    }
+    if (endpoint === 'refresh-progress') {
+      if (transport.aborted || lifetime.aborted) return failure('unavailable')
+      const parsed = refreshProgressSchema.safeParse(payload)
+      if (!parsed.success) return failure('invalid-request')
+      const { requestId, cancel } = parsed.data
+      return { ok: true, value: refreshProgress.control(requestId, cancel === true) }
     }
     if (!Object.hasOwn(operations, endpoint)) return failure('invalid-request')
     const key = endpoint as OperationEndpoint
@@ -72,6 +86,7 @@ export function createHubHandler(
             store,
             signal,
             session?.login ?? offline,
+            refreshProgress.open,
             setContext,
           )
           signal.throwIfAborted()

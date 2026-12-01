@@ -100,6 +100,7 @@ export default defineConfig({
     'gh-tool':
       'inline-flex size-8 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[840px]:w-auto @[840px]:px-2',
     'gh-tool-label': 'hidden whitespace-nowrap @[840px]:inline',
+    'gh-tool-inflight': 'bg-accent/10 text-accent',
     'gh-dot': 'size-1.5 shrink-0 rounded-full bg-tint',
 
     /* ---------- buttons ---------- */
@@ -201,6 +202,14 @@ export default defineConfig({
       'z-[1200] select-none rounded-sm bg-tooltip-bg px-2 py-1 text-base text-tooltip-ink',
 
     /* ---------- dialogs content ---------- */
+    'gh-refresh-progress': 'gh-card grid min-w-0 gap-2',
+    'gh-refresh-progress-meta':
+      'flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm',
+    'gh-refresh-progress-track':
+      'flex h-1.5 gap-1 overflow-hidden rounded-full data-[state=indeterminate]:bg-line-strong',
+    'gh-refresh-progress-segment':
+      'min-w-0 flex-1 rounded-full bg-line-strong data-[state=complete]:bg-tint data-[state=active]:bg-tint/40 motion-safe:data-[state=active]:animate-pulse',
+    'gh-refresh-progress-pulse': 'block w-1/3 rounded-full bg-tint/60 motion-safe:animate-pulse',
     'gh-transfer-list': 'grid gap-2',
     'gh-choice':
       'flex min-w-0 items-start gap-2.5 rounded-md border-[0.5px] border-line-strong bg-surface p-2.5 text-sm transition-colors @hover:bg-hover data-[state=on]:border-accent/40 data-[state=on]:bg-accent/5',

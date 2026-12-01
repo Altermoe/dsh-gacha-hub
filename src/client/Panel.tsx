@@ -9,7 +9,7 @@ import {
   type MouseEventHandler,
 } from 'react'
 import type { Account, AccountId } from '../archive.js'
-import type { HubCall, HubEndpoints } from '../bridge.js'
+import { GachaError, type HubCall, type HubEndpoints, type RefreshMode } from '../bridge.js'
 import {
   defaultHistoryLimit,
   defaultPage,
@@ -43,8 +43,9 @@ import {
   OverviewIcon,
   PlayerIcon,
 } from './icons.js'
+import { useRefresh } from './refresh.js'
+import { RefreshActivity, refreshErrorLabel, RefreshPanel } from './RefreshPanel.js'
 import { Button } from './ui/Button.js'
-import { RefreshPanel } from './RefreshPanel.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
 import { Tooltip } from './ui/Tooltip.js'
@@ -107,7 +108,16 @@ export function Panel({
   const [showDiagnostics, setShowDiagnostics] = useState(false)
   const [selectedGames, setSelectedGames] = useState<readonly Game[]>(games)
   const [action, setAction] = useState<Action | null>(null)
-  const [notice, setNotice] = useState<{ label: Label; params: Record<string, string> }>()
+  const [notice, setNotice] = useState<{
+    label: Label
+    params: Record<string, string>
+    tone?: 'info'
+  }>()
+  const [refreshFailure, setRefreshFailure] = useState<{
+    account: Account
+    mode: RefreshMode
+    error: unknown
+  }>()
   const opener = useRef<HTMLButtonElement | null>(null)
   const statusStrip = useRef<HTMLDivElement>(null)
   const activeLoad = useRef<AbortController>()
@@ -132,6 +142,28 @@ export function Panel({
     loadArchive()
     return () => activeLoad.current?.abort()
   }, [loadArchive])
+
+  const refresh = useRefresh(call, (account, mode, outcome) => {
+    if ('result' in outcome) {
+      const { added, duplicates } = outcome.result
+      setNotice({
+        label: 'refresh.done',
+        params: {
+          game: pageName(t, account.game),
+          uid: account.uid,
+          added: formatCount(added),
+          duplicates: formatCount(duplicates),
+        },
+      })
+      loadArchive()
+    } else if (outcome.error instanceof GachaError && outcome.error.code === 'refresh-cancelled') {
+      setNotice({ label: 'refresh.cancelled', params: {}, tone: 'info' })
+    } else {
+      setRefreshFailure({ account, mode, error: outcome.error })
+      return
+    }
+    setAction((current) => (current === mode ? null : current))
+  })
 
   const page = view.page ?? configPage
   const overview = page === 'overview'
@@ -219,6 +251,12 @@ export function Panel({
   )
 
   const refreshing = action === 'incremental' || action === 'full'
+  const activeRefresh = refresh.active
+  const activeRefreshMode = activeRefresh?.mode
+  const dialogRefreshFailure =
+    refreshFailure?.mode === action && visible.some(({ id }) => id === refreshFailure.account.id)
+      ? refreshFailure
+      : undefined
 
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
@@ -286,20 +324,26 @@ export function Panel({
               />
             )}
             <div className="gh-actions">
-              <ToolButton
-                label={t('refresh.incremental')}
-                icon={IncrementalRefreshIcon}
-                disabled={!archive}
-                active={action === 'incremental'}
-                onClick={(event) => openAction('incremental', event.currentTarget)}
-              />
-              <ToolButton
-                label={t('refresh.full')}
-                icon={FullRefreshIcon}
-                disabled={!archive}
-                active={action === 'full'}
-                onClick={(event) => openAction('full', event.currentTarget)}
-              />
+              {refreshButtons.map(([mode, icon]) => {
+                const inflight = mode === activeRefreshMode
+                const label = t(actionTitles[mode])
+                return (
+                  <ToolButton
+                    key={mode}
+                    label={inflight ? t('refresh.inflight', { mode: label }) : label}
+                    icon={icon}
+                    inflight={inflight}
+                    hint={
+                      inflight && refresh.progress.stage === 'cancelling'
+                        ? t('refresh.cancelling')
+                        : undefined
+                    }
+                    disabled={!archive || (activeRefresh !== undefined && !inflight)}
+                    active={mode === action}
+                    onClick={(event) => openAction(mode, event.currentTarget)}
+                  />
+                )
+              })}
               <ToolButton
                 label={t('import.short')}
                 icon={ImportIcon}
@@ -334,11 +378,25 @@ export function Panel({
                   ref={statusStrip}
                   tabIndex={-1}
                   role="status"
-                  data-tone="success"
+                  data-tone={notice.tone ?? 'success'}
                   className="gh-status"
                 >
-                  <span className="gh-status-dot bg-success" aria-hidden="true" />
+                  <span
+                    className={
+                      notice.tone === 'info' ? 'gh-status-dot' : 'gh-status-dot bg-success'
+                    }
+                    aria-hidden="true"
+                  />
                   {t(notice.label, notice.params)}
+                </div>
+              )}
+              {refreshFailure && !dialogRefreshFailure && (
+                <div className="gh-status" role="alert" data-tone="error">
+                  {t('refresh.failed', {
+                    game: pageName(t, refreshFailure.account.game),
+                    uid: refreshFailure.account.uid,
+                    reason: refreshErrorLabel(t, refreshFailure.error),
+                  })}
                 </div>
               )}
               {archiveError !== undefined && (
@@ -439,7 +497,7 @@ export function Panel({
         <Dialog
           open
           title={t(actionTitles[action])}
-          closeLabel={t(action === 'accounts' ? 'close' : 'cancel')}
+          closeLabel={t(action === 'accounts' || refreshing ? 'close' : 'cancel')}
           onClose={closeAction}
           onCloseAutoFocus={(event) => {
             event.preventDefault()
@@ -469,26 +527,30 @@ export function Panel({
               }}
             />
           ) : refreshing ? (
-            <RefreshPanel
-              t={t}
-              call={call}
-              mode={action}
-              accounts={visible}
-              onManage={() => setAction('accounts')}
-              onComplete={(account, { added, duplicates }) => {
-                setNotice({
-                  label: 'refresh.done',
-                  params: {
-                    game: pageName(t, account.game),
-                    uid: account.uid,
-                    added: formatCount(added),
-                    duplicates: formatCount(duplicates),
-                  },
-                })
-                closeAction()
-                loadArchive()
-              }}
-            />
+            activeRefresh ? (
+              <RefreshActivity
+                t={t}
+                account={activeRefresh.account}
+                progress={refresh.progress}
+                canCancel={refresh.canCancel}
+                cancelError={activeRefresh.cancelError}
+                onClose={closeAction}
+                onCancel={() => void refresh.cancel()}
+              />
+            ) : (
+              <RefreshPanel
+                t={t}
+                call={call}
+                mode={action}
+                accounts={visible}
+                failed={dialogRefreshFailure}
+                onManage={() => setAction('accounts')}
+                onStart={(account) => {
+                  setRefreshFailure(undefined)
+                  void refresh.start(account, action)
+                }}
+              />
+            )
           ) : (
             <TransferPanel
               t={t}
@@ -518,12 +580,18 @@ export function Panel({
   )
 }
 
+const refreshButtons = [
+  ['incremental', IncrementalRefreshIcon],
+  ['full', FullRefreshIcon],
+] as const
+
 function ToolButton({
   label,
   icon: Icon,
   disabled = false,
   hint,
   active,
+  inflight = false,
   onClick,
 }: {
   label: string
@@ -531,20 +599,22 @@ function ToolButton({
   disabled?: boolean
   hint?: string | undefined
   active?: boolean
+  inflight?: boolean
   onClick?: MouseEventHandler<HTMLButtonElement>
 }) {
   const button = (
     <button
       type="button"
-      className="gh-tool"
+      className={inflight ? 'gh-tool gh-tool-inflight' : 'gh-tool'}
       aria-label={label}
       aria-description={hint}
       aria-haspopup={onClick ? 'dialog' : undefined}
       data-state={active ? 'open' : undefined}
+      data-inflight={inflight || undefined}
       disabled={disabled}
       onClick={onClick}
     >
-      <Icon className="size-4" />
+      <Icon className={inflight ? 'size-4 motion-safe:animate-spin' : 'size-4'} />
       <span className="gh-tool-label" aria-hidden="true">
         {label}
       </span>

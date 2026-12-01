@@ -6,7 +6,7 @@ import {
   type AccountHistory,
   type DrawRecord,
 } from '../archive.js'
-import { GachaError, type RefreshMode } from '../bridge.js'
+import { GachaError, type RefreshMode, type RefreshProgress } from '../bridge.js'
 import type { Game } from '../preferences.js'
 import { readHistoryLink } from './history-source.js'
 import type { HistoryPageReader } from './login-provider.js'
@@ -39,7 +39,14 @@ interface HistorySource {
   checkpoints?: ReadonlyMap<string, string>
 }
 
-async function readPages(source: HistorySource, getPage: HistoryPageReader, signal: AbortSignal) {
+type ObserveHistoryPage = (progress: Extract<RefreshProgress, { stage: 'fetching' }>) => void
+
+async function readPages(
+  source: HistorySource,
+  getPage: HistoryPageReader,
+  signal: AbortSignal,
+  onPage?: ObserveHistoryPage,
+) {
   let uid = source.uid
   let region = source.region
   let offset: number | undefined
@@ -53,11 +60,12 @@ async function readPages(source: HistorySource, getPage: HistoryPageReader, sign
     uid = parsed.data
   }
 
-  for (const pool of source.pools) {
+  for (const [completedPools, pool] of source.pools.entries()) {
     const checkpoint = source.checkpoints?.get(pool)
     let cursor = '0'
     for (let page = 1; ; page++) {
       signal.throwIfAborted()
+      onPage?.({ stage: 'fetching', pool, page, completedPools, totalPools: source.pools.length })
       const reply = await getPage(pool, cursor, page, signal)
       const list: unknown = reply.list
       if (!Array.isArray(list) || list.length > 20) throw new GachaError('sync-failed')
@@ -121,6 +129,7 @@ export function readAccountHistory(
   mode: RefreshMode,
   getPage: HistoryPageReader,
   signal: AbortSignal,
+  onPage?: ObserveHistoryPage,
 ) {
   const checkpoints = new Map<string, string>()
   if (mode === 'incremental') {
@@ -143,6 +152,7 @@ export function readAccountHistory(
     },
     getPage,
     signal,
+    onPage,
   )
 }
 

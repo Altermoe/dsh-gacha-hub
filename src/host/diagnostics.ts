@@ -95,7 +95,10 @@ export function createDiagnosticLog() {
             span.finish('success')
             return value
           } catch (error) {
-            if (signal?.aborted) {
+            if (
+              signal?.aborted ||
+              (error instanceof GachaError && error.code === 'refresh-cancelled')
+            ) {
               span.finish('cancelled')
             } else {
               const errorCode =

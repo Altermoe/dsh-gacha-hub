@@ -7,9 +7,10 @@ import type { ArchiveStore } from './archive-store.js'
 import { readAccountHistory } from './history.js'
 import { loginRequestSchema, type createLoginHandler } from './login.js'
 import { accountIdSchema, gameSchema, profileNameSchema, uidSchema } from './records.js'
+import { refreshRequestIdSchema, type TrackRefresh } from './refresh-progress.js'
 import { exportUigf, readUigf } from './uigf.js'
 
-export type OperationEndpoint = Exclude<keyof HubEndpoints, 'diagnostic-log'>
+export type OperationEndpoint = Exclude<keyof HubEndpoints, 'diagnostic-log' | 'refresh-progress'>
 export type LoginHandler = ReturnType<typeof createLoginHandler>
 
 export interface OperationHandle<K extends OperationEndpoint> {
@@ -21,6 +22,7 @@ export interface OperationHandle<K extends OperationEndpoint> {
     store: ArchiveStore,
     signal: AbortSignal,
     login: LoginHandler,
+    trackRefresh: TrackRefresh,
   ) => HubEndpoints[K]['output'] | Promise<HubEndpoints[K]['output']>
 }
 
@@ -59,17 +61,34 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
   },
   refresh: {
     authenticated: true,
-    schema: z.object({ id: accountIdSchema, mode: z.enum(refreshModes) }),
+    schema: z.object({
+      id: accountIdSchema,
+      mode: z.enum(refreshModes),
+      requestId: refreshRequestIdSchema.optional(),
+    }),
     context: ({ id, mode }) => ({ game: accountGame(id), mode }),
-    async invoke({ id, mode }, store, signal, login) {
-      const { account, signal: operation } = store.openRefresh(id, signal)
+    async invoke({ id, mode, requestId }, store, signal, login, trackRefresh) {
+      const task = requestId === undefined ? undefined : trackRefresh(requestId, signal)
+      let operation = task?.signal ?? signal
       try {
+        const { account, signal: refresh } = store.openRefresh(id, operation)
+        operation = refresh
         const getPage = await login.openHistory(account, operation)
-        const { history, heads } = await readAccountHistory(account, mode, getPage, operation)
+        const { history, heads } = await readAccountHistory(
+          account,
+          mode,
+          getPage,
+          operation,
+          task?.report,
+        )
+        operation.throwIfAborted()
+        task?.report({ stage: 'saving' })
         return await store.merge(account.game, history, account.player, operation, heads)
       } catch (error) {
         operation.throwIfAborted()
         throw error
+      } finally {
+        task?.close()
       }
     },
   },
