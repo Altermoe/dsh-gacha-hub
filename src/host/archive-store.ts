@@ -22,10 +22,12 @@ export interface AccountTable {
   entries(): Iterable<[AccountId, Account]>
   get(key: AccountId): Account | undefined
   put(key: AccountId, account: Account): Promise<void>
+  delete(key: AccountId): Promise<boolean>
 }
 
 export function createArchiveStore(table: AccountTable) {
   let pending = Promise.resolve()
+  const refreshLifetimes = new Map<AccountId, AbortController>()
 
   function write<T>(signal: AbortSignal, operation: () => Promise<T>): Promise<T> {
     const result = pending.then(() => {
@@ -42,6 +44,13 @@ export function createArchiveStore(table: AccountTable) {
   return {
     list: () => Array.from(table.entries(), ([, account]) => account),
     get: (id: AccountId) => table.get(id),
+    openRefresh(id: AccountId, signal: AbortSignal) {
+      const account = table.get(id)
+      if (!account) throw new GachaError('no-account')
+      let lifetime = refreshLifetimes.get(id)
+      if (!lifetime) refreshLifetimes.set(id, (lifetime = new AbortController()))
+      return { account, signal: AbortSignal.any([signal, lifetime.signal]) }
+    },
     merge(
       game: Game,
       incoming: AccountHistory,
@@ -77,13 +86,20 @@ export function createArchiveStore(table: AccountTable) {
         return { added, duplicates }
       })
     },
-    edit(changes: AccountEdit, signal: AbortSignal) {
+    edit({ id, alias, player }: AccountEdit, signal: AbortSignal) {
       return write(signal, async () => {
-        const existing = table.get(changes.id)
+        const existing = table.get(id)
         if (!existing) throw new GachaError('invalid-request')
-        const account = { ...existing, ...changes }
-        await table.put(account.id, account)
+        const account = { ...existing, alias, player: player ?? existing.player }
+        await table.put(id, account)
         return account
+      })
+    },
+    delete(id: AccountId, signal: AbortSignal) {
+      return write(signal, async () => {
+        await table.delete(id)
+        refreshLifetimes.get(id)?.abort(new GachaError('no-account'))
+        refreshLifetimes.delete(id)
       })
     },
   }

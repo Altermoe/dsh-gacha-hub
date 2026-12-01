@@ -38,7 +38,12 @@ function memoryCredentials(): HostCredentials {
   }
 }
 
-function fixture(provider?: LoginProvider, initial?: Account, credentials = memoryCredentials()) {
+function fixture(
+  provider?: LoginProvider,
+  initial?: Account,
+  credentials = memoryCredentials(),
+  readAvatar?: Parameters<typeof createLoginHandler>[3],
+) {
   const data = new Map<AccountId, Account>(initial ? [[initial.id, initial]] : [])
   const store = createArchiveStore({
     entries: () => data.entries(),
@@ -46,9 +51,17 @@ function fixture(provider?: LoginProvider, initial?: Account, credentials = memo
     async put(key, value) {
       data.set(key, value)
     },
+    async delete(key) {
+      return data.delete(key)
+    },
   })
   const lifetime = new AbortController()
-  const login = createLoginHandler(Promise.resolve(provider), lifetime.signal, credentials)
+  const login = createLoginHandler(
+    Promise.resolve(provider),
+    lifetime.signal,
+    credentials,
+    readAvatar,
+  )
   const request = (input: LoginRequest, signal = new AbortController().signal) =>
     login.run(loginRequestSchema.parse(input), store, signal)
   return { request, login, store, lifetime, credentials }
@@ -69,6 +82,80 @@ test('validates credential inputs and leaves login unavailable without an adapte
   assert.deepEqual(await login.methods(), [])
   await assert.rejects(request(startSms), { code: 'login-unavailable' })
   assert.deepEqual(store.list(), [])
+})
+
+test('checks saved credentials once per publisher account, returning only status and avatar', async (t) => {
+  const calls: string[] = []
+  const avatars: string[] = []
+  const rail: LoginRole = { ...role, game: 'star-rail', region: 'prod_gf_cn' }
+  const unlinked = { ...role, uid: '20' }
+  const failing = { ...role, uid: '30' }
+  const missing = { ...role, uid: '40' }
+  const avatarUrl = 'https://bbs-static.miyoushe.com/avatar/fixture.png'
+  let expired = false
+  const { login, lifetime, credentials } = fixture(
+    {
+      start: async () => assert.fail('status check started a new sign-in'),
+      async listRoles(current) {
+        calls.push(current.aid)
+        if (current.aid === '30') throw new GachaError('rate-limit')
+        if (expired) throw new GachaError('invalid-credentials')
+        return [role, rail]
+      },
+      openHistory: async () => assert.fail('status check started a history refresh'),
+    },
+    undefined,
+    memoryCredentials(),
+    async (aid) => {
+      avatars.push(aid)
+      if (aid === '30') throw new Error('avatar service unavailable')
+      return avatarUrl
+    },
+  )
+  t.after(() => lifetime.abort())
+  const signal = lifetime.signal
+  await saveGrant(
+    credentials,
+    { publisher: 'miyoushe', session, roles: [role, rail, unlinked] },
+    signal,
+  )
+  await saveGrant(
+    credentials,
+    {
+      publisher: 'miyoushe',
+      session: { ...session, aid: '30' },
+      roles: [failing],
+    },
+    signal,
+  )
+  const id = accountId(role.game, role.uid)
+  const railId = accountId(rail.game, rail.uid)
+  const unlinkedId = accountId(unlinked.game, unlinked.uid)
+  const failingId = accountId(failing.game, failing.uid)
+  const missingId = accountId(missing.game, missing.uid)
+  assert.deepEqual(
+    await login.accountStatus([id, railId, unlinkedId, failingId, missingId, id], signal),
+    {
+      [id]: { state: 'valid', avatarUrl },
+      [railId]: { state: 'valid', avatarUrl },
+      [unlinkedId]: { state: 'missing', avatarUrl },
+      [failingId]: { state: 'error' },
+      [missingId]: { state: 'missing' },
+    },
+  )
+  assert.deepEqual(calls, ['10', '30'])
+  assert.deepEqual(avatars, ['10', '30'])
+  expired = true
+  for (let attempt = 0; attempt < 2; attempt++) {
+    assert.deepEqual(await login.accountStatus([id], signal), {
+      [id]: { state: 'expired', avatarUrl },
+    })
+  }
+  const saved = await credentials.readRecord('gacha-hub/miyoushe-10')
+  assert.deepEqual(saved, {
+    kind: 'grant',
+    payload: { publisher: 'miyoushe', session, roles: [role, rail, unlinked] },
+  })
 })
 
 test('only verified role IDs can save and existing archives keep their fields', async (t) => {

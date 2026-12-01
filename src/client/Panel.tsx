@@ -17,7 +17,8 @@ import {
   type Game,
   type Page,
 } from '../preferences.js'
-import { AccountManager, TransferPanel } from './Actions.js'
+import { AccountManager } from './AccountManager.js'
+import { TransferPanel } from './Actions.js'
 import {
   accountLabel,
   accountName,
@@ -449,9 +450,13 @@ export function Panel({
               onAdded={onAccountAdded}
               onSave={(account) => {
                 rememberAccount(account)
-                if (account.id === contextAccount?.id && activePlayer !== undefined) {
-                  setView((before) => ({ ...before, player: account.player }))
-                }
+                loadArchive()
+              }}
+              onDelete={(id) => {
+                setArchive((before) => before?.filter((account) => account.id !== id))
+                setView((before) =>
+                  before.account === id ? { ...before, account: undefined } : before,
+                )
                 loadArchive()
               }}
             />

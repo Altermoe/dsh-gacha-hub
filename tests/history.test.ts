@@ -120,12 +120,18 @@ test('reads overlapping Genshin character banners once and accepts an empty veri
 })
 
 function fixture(getPage: HistoryPageReader) {
-  let current = account('genshin', [saved('10', '100')])
+  const initial = account('genshin', [saved('10', '100')])
+  let current: Account | undefined = initial
   const store = createArchiveStore({
-    entries: () => [[current.id, current]],
-    get: (id) => (id === current.id ? current : undefined),
+    entries: () => (current ? [[current.id, current]] : []),
+    get: (id) => (id === current?.id ? current : undefined),
     async put(_id, next) {
       current = next
+    },
+    async delete(id) {
+      if (current?.id !== id) return false
+      current = undefined
+      return true
     },
   })
   const login = createLoginHandler(Promise.resolve(undefined), signal)
@@ -133,8 +139,16 @@ function fixture(getPage: HistoryPageReader) {
     signal,
     login: { ...login, openHistory: async () => getPage },
   }))
-  const input = { id: current.id, mode: 'full' }
-  return { store, handle, input, current: () => current }
+  const input = { id: initial.id, mode: 'full' }
+  return {
+    store,
+    handle,
+    input,
+    current() {
+      assert.ok(current)
+      return current
+    },
+  }
 }
 
 test('a failed or cancelled refresh discards every page and preserves the previous success time', async () => {
@@ -197,6 +211,34 @@ test('refresh merges into the latest archive after concurrent edits/imports and 
     value: { added: 0, duplicates: 0 },
   })
   assert.notEqual(empty.current().lastSync, lastSync)
+})
+
+test('a refresh from before deletion cannot recreate or change a re-added archive', async () => {
+  const started = Promise.withResolvers<void>()
+  const resume = Promise.withResolvers<void>()
+  const { store, handle, input, current } = fixture(async (pool, _id, _page, signal) => {
+    started.resolve()
+    await resume.promise
+    assert.equal(signal.aborted, true)
+    return { list: [row('45', pool)] }
+  })
+  const pending = handle('refresh', input, signal, owner)
+  await started.promise
+  assert.deepEqual(await handle('delete-account', { id: input.id }, signal, owner), {
+    ok: true,
+    value: null,
+  })
+  assert.deepEqual(store.list(), [])
+  await store.merge('genshin', { uid, timezone: 8, records: [saved('17', '100')] }, '', signal)
+  resume.resolve()
+  const result = await pending
+  assert.equal(result.ok, false)
+  assert.equal(result.error.code, 'no-account')
+  assert.deepEqual(
+    current().records.map(({ id }) => id),
+    ['17'],
+  )
+  assert.equal(current().lastSync, undefined)
 })
 
 test('rejects unauthorized, missing-account and invalid-mode requests before reaching the provider', async () => {

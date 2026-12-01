@@ -118,3 +118,27 @@ export function CloseIcon({ className }: { className?: string | undefined }) {
     </Svg>
   )
 }
+
+export function PlusIcon() {
+  return (
+    <Svg>
+      <path d="M8 3.5v9m-4.5-4.5h9" />
+    </Svg>
+  )
+}
+
+export function EditIcon({ className }: { className?: string | undefined }) {
+  return (
+    <Svg className={className}>
+      <path d="m10.7 3.2 2.1 2.1M3 13l.6-3.2 7.2-7.2a1.5 1.5 0 0 1 2.1 2.1l-7.2 7.2L3 13Z" />
+    </Svg>
+  )
+}
+
+export function TrashIcon({ className }: { className?: string | undefined }) {
+  return (
+    <Svg className={className}>
+      <path d="M2.8 4.4h10.4M6 4.4V2.8h4v1.6m2 0-.6 8.8H4.6L4 4.4m2.6 2.5v3.7m2.8-3.7v3.7" />
+    </Svg>
+  )
+}

@@ -189,14 +189,25 @@ export default defineConfig({
       'flex min-w-0 items-start gap-2.5 rounded-md border-[0.5px] border-line-strong bg-surface p-2.5 text-sm transition-colors @hover:bg-hover data-[state=on]:border-accent/40 data-[state=on]:bg-accent/5',
     'gh-choice-text': 'grid min-w-0 gap-0.5',
     'gh-account-list': 'grid gap-4 @container',
-    'gh-account-toolbar': 'grid gap-2 border-b border-b-solid border-line pb-3 pt-1.5',
     'gh-account-group': 'grid gap-2',
     'gh-account-game': 'flex items-center gap-2 text-md font-semibold text-ink',
-    'gh-account-rows': 'divide-y divide-line rounded-lg border border-solid border-line bg-surface',
-    'gh-account-form': 'grid gap-2.5 p-3',
-    'gh-account-fields':
-      'grid min-w-0 items-end gap-x-3 gap-y-2.5 @[320px]:grid-cols-2 @[400px]:grid-cols-[repeat(2,minmax(0,1fr))_auto]',
-    'gh-account-save': 'col-span-full justify-self-end @[400px]:col-span-1',
+    'gh-account-rows': 'grid gap-2',
+    'gh-account-card':
+      'gh-card grid min-h-16 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 p-2.5 @[350px]:gap-3',
+    'gh-account-avatar':
+      'grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-tint/10 text-tint @[350px]:size-10',
+    'gh-account-name': 'flex min-w-0 items-center gap-0.5 text-base font-semibold text-ink',
+    'gh-account-editor':
+      'grid min-w-0 grid-cols-[auto_1fr] items-center gap-1 @[350px]:grid-cols-[minmax(0,1fr)_auto_auto]',
+    'gh-account-save': 'px-2',
+    'gh-account-actions':
+      'flex shrink-0 flex-col items-end gap-0.5 @[350px]:flex-row @[350px]:items-center',
+    'gh-account-credential':
+      'inline-flex min-h-7 max-w-[5.75rem] items-center justify-center gap-1 rounded-full bg-hover px-1.5 text-center text-xs font-medium leading-tight text-soft transition-colors @hover:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 aria-disabled:cursor-default data-[state=valid]:bg-success/10 data-[state=valid]:text-success data-[state=expired]:bg-danger/10 data-[state=expired]:text-danger data-[state=error]:text-danger data-[state=checking]:animate-pulse motion-reduce:animate-none @[350px]:max-w-none @[350px]:whitespace-nowrap',
+    'gh-account-delete': '@hover:bg-danger/10 @hover:text-danger',
+    'gh-account-confirm': 'col-span-full grid gap-1.5 border-t border-line pt-2.5 text-sm',
+    'gh-account-add':
+      'flex min-h-16 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-line-strong px-3 text-sm font-medium text-soft transition-colors @hover:border-accent @hover:bg-hover @hover:text-ink data-[state=open]:border-accent data-[state=open]:bg-hover focus-visible:outline-2 focus-visible:outline-offset-2',
     'gh-toolbar': 'flex flex-wrap gap-1.5',
   },
 })

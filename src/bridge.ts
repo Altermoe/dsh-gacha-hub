@@ -54,8 +54,17 @@ export interface MergeResult {
 export const refreshModes = ['incremental', 'full'] as const
 export type RefreshMode = (typeof refreshModes)[number]
 
+export interface AccountStatus {
+  state: 'valid' | 'missing' | 'expired' | 'unavailable' | 'error'
+  avatarUrl?: string
+}
+
 export interface HubEndpoints {
   archive: { input: null; output: readonly Account[] }
+  'account-status': {
+    input: { ids: AccountId[] }
+    output: Partial<Record<AccountId, AccountStatus>>
+  }
   'refresh-accounts': { input: null; output: readonly AccountId[] }
   refresh: { input: { id: AccountId; mode: RefreshMode }; output: MergeResult }
   'preview-import': {
@@ -68,6 +77,7 @@ export interface HubEndpoints {
   }
   export: { input: { game: Game; ids: AccountId[] }; output: string }
   'save-account': { input: AccountEdit; output: Account }
+  'delete-account': { input: { id: AccountId }; output: null }
   'login-methods': { input: null; output: readonly LoginMethod[] }
   login: { input: LoginRequest; output: LoginProgress }
 }

@@ -31,7 +31,7 @@ export interface Account extends AccountHistory {
   historyHeads?: Record<string, string> | undefined
 }
 
-export type AccountEdit = Pick<Account, 'id' | 'alias' | 'player'>
+export type AccountEdit = Pick<Account, 'id' | 'alias'> & { player?: string | undefined }
 
 export const defaultPlayer = ''
 export const profileNameLimit = 32

@@ -5,7 +5,7 @@ import { createElement, type ReactElement } from 'react'
 import { accountId, type Account } from '../src/archive.js'
 import type { HubCall } from '../src/bridge.js'
 import { AccountLogin } from '../src/client/AccountLogin.js'
-import { AccountManager } from '../src/client/Actions.js'
+import { AccountManager } from '../src/client/AccountManager.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshForm } from '../src/client/RefreshPanel.js'
@@ -121,26 +121,27 @@ test('the empty account manager still exposes its login methods menu', () => {
       initialPlayer: undefined,
       onAdded: () => assert.fail(),
       onSave: () => assert.fail(),
+      onDelete: () => assert.fail(),
     }),
   )
-  const trigger = html.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>[^<]*/)?.[0]
+  const trigger = html.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>.*?<\/button>/)?.[0]
   assert.ok(trigger)
-  assert.ok(trigger.endsWith(`>${t('account.add')}`))
+  assert.match(trigger, /class="[^"]*\bgh-account-add\b/)
+  assert.ok(trigger.includes(t('account.add')))
   assert.doesNotMatch(trigger, /\sdisabled=/)
-  assert.ok(html.indexOf(trigger) < html.indexOf(t('account.none')))
 })
 
-test('each game account manager lists its own accounts, while overview lists both games', () => {
+test('account manager shows scoped read-only aliases, UIDs and card actions before editing', () => {
   const t: Translate = (label, params) =>
-    dictionaries.zh[label].replace('{uid}', String(params?.uid ?? ''))
+    dictionaries.zh[label].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
   const accounts = [...games, games[0]].map((game, index): Account => {
     const uid = String(100000001 + index)
     return {
       id: accountId(game, uid),
       game,
       uid,
-      alias: game,
-      player: '',
+      alias: index === 0 ? '' : `Alias ${index}`,
+      player: 'Hidden owner',
       timezone: 8,
       records: [],
     }
@@ -156,6 +157,7 @@ test('each game account manager lists its own accounts, while overview lists bot
         initialPlayer: undefined,
         onAdded: () => assert.fail(),
         onSave: () => assert.fail(),
+        onDelete: () => assert.fail(),
       }),
     )
     for (const candidate of games) {
@@ -164,17 +166,26 @@ test('each game account manager lists its own accounts, while overview lists bot
     const visibleAccounts = (game ? [game] : games).flatMap((candidate) =>
       accounts.filter((account) => account.game === candidate),
     )
-    const formHeadings = Array.from(
-      html.matchAll(
-        /<form\b[^>]*aria-labelledby="([^"]+)"[^>]*><h4\b[^>]*id="\1"[^>]*>([^<]+)<\/h4>/g,
-      ),
-      (match) => match[2],
-    )
-    assert.deepEqual(
-      formHeadings,
-      visibleAccounts.map(({ uid }) => t('account.uid', { uid })),
-    )
-    assert.ok(html.includes(t('account.add')))
+    const cards = html.match(/<article\b[^>]*>.*?<\/article>/g) ?? []
+    assert.equal(cards.length, visibleAccounts.length)
+    for (const [index, { uid, alias }] of visibleAccounts.entries()) {
+      const card = cards[index]
+      assert.ok(card)
+      assert.ok(card.includes(`>${alias || uid}<`))
+      assert.ok(card.includes(t('account.uid', { uid })))
+      assert.ok(card.includes(t('account.alias.edit')))
+      assert.match(card, /role="status"/)
+      assert.ok(
+        card.includes(t('account.status.refresh', { status: t('account.status.checking') })),
+      )
+      assert.ok(card.includes(t('account.delete')))
+      assert.match(card, /class="[^"]*\bgh-account-avatar\b/)
+      assert.doesNotMatch(card, /<input\b|<img\b|role="group"|Hidden owner/)
+    }
+    const addTriggers = html.match(/<button\b[^>]*aria-haspopup="menu"[^>]*>/g)
+    assert.equal(addTriggers?.length, 1)
+    assert.ok(addTriggers?.[0])
+    assert.ok(html.indexOf(addTriggers[0]) > html.lastIndexOf('</article>'))
   }
 })
 

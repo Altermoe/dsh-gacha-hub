@@ -46,6 +46,9 @@ function fixture(initial: readonly Account[] = []) {
       await setImmediate()
       data.set(key, JSON.parse(JSON.stringify(value)) as Account)
     },
+    async delete(key) {
+      return data.delete(key)
+    },
   })
   const handler = createHubHandler(Promise.resolve(store), signal)
   const call = connectHub({
@@ -165,6 +168,37 @@ test('preserves timestamps saved by earlier versions when editing or importing a
   assert.equal(account?.lastSync, lastSync)
 })
 
+test('edits an alias independently and deletes only the selected game archive as owner', async () => {
+  const { call, handler } = fixture()
+  const player = 'Existing player'
+  for (const game of games) {
+    await call('import', { game, contents: mixed, selection: [{ uid, player }] })
+  }
+  const saved = await call('save-account', { id: genshinId, alias: ' New alias ' })
+  assert.equal(saved.alias, 'New alias')
+  assert.equal(saved.player, player)
+  const status = { ids: [genshinId, railId, accountId('genshin', alt)] }
+  const deletion = { id: genshinId }
+  for (const [endpoint, payload] of [
+    ['account-status', status],
+    ['delete-account', deletion],
+  ] as const) {
+    const denied = await handler(endpoint, payload, signal, { principal: { kind: 'remote' } })
+    assert.equal(denied.ok, false)
+    assert.equal(denied.error.code, 'unavailable')
+  }
+  assert.deepEqual(await call('account-status', status), {
+    [genshinId]: { state: 'unavailable' },
+    [railId]: { state: 'unavailable' },
+  })
+  assert.equal(await call('delete-account', deletion), null)
+  assert.equal(await call('delete-account', deletion), null)
+  const [remaining] = await call('archive', null)
+  assert.equal(remaining?.id, railId)
+  assert.equal(remaining?.records.length, 1)
+  assert.deepEqual(await call('account-status', status), { [railId]: { state: 'unavailable' } })
+})
+
 test('rejects the retired history link RPC without creating an archive', async () => {
   const { call, handler } = fixture()
   const payload = { game: 'genshin', link: 'fixture-only', player: '' }
@@ -203,16 +237,21 @@ test('keeps login capabilities and requests behind the owner RPC gate', async ()
   assert.deepEqual(await call('archive', null), [])
 })
 
-test('reports when an already-loaded Host does not recognize login capabilities', async () => {
+test('reports when an already-loaded Host does not recognize a new endpoint', async () => {
   const { handler } = fixture()
+  const addedEndpoints = ['login-methods', 'account-status', 'delete-account']
   const call = connectHub({
     call: (_channel, endpoint, payload, transport = signal) =>
-      handler(endpoint === 'login-methods' ? 'unknown' : endpoint, payload, transport, {
+      handler(addedEndpoints.includes(endpoint) ? 'unknown' : endpoint, payload, transport, {
         principal: { kind: 'owner' },
       }),
   })
   assert.deepEqual(await call('archive', null), [])
   await assert.rejects(call('login-methods', null), { code: 'login-host-outdated' })
+  await assert.rejects(call('account-status', { ids: [genshinId] }), {
+    code: 'login-host-outdated',
+  })
+  await assert.rejects(call('delete-account', { id: genshinId }), { code: 'login-host-outdated' })
   await assert.rejects(call('export', { game: 'genshin', ids: [] }), { code: 'invalid-request' })
 })
 

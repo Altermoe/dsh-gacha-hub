@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { accountId, type Account } from '../archive.js'
-import { GachaError } from '../bridge.js'
+import { accountId, type Account, type AccountId } from '../archive.js'
+import { GachaError, type AccountStatus } from '../bridge.js'
 import {
   loginMethods,
   type LoginMethod,
@@ -14,6 +14,7 @@ import {
 import type { Game } from '../preferences.js'
 import type { ArchiveStore } from './archive-store.js'
 import {
+  accountStatuses,
   grantSchema,
   roleSchema,
   saveGrant,
@@ -23,6 +24,7 @@ import {
   type PublisherGrant,
 } from './credentials.js'
 import type { LoginProvider, ProviderStep } from './login-provider.js'
+import { createMihoyoService } from './mihoyo.js'
 import { gameSchema, profileNameSchema, uidSchema } from './records.js'
 
 const opaque = z.string().min(1).max(8192)
@@ -163,6 +165,7 @@ export function createLoginHandler(
   provider: Promise<LoginProvider | undefined>,
   lifetime: AbortSignal,
   credentials?: HostCredentials,
+  readAvatar = createMihoyoService().getAvatar,
 ) {
   const ready = provider.catch(() => undefined)
   const flows = new Map<string, Flow>()
@@ -224,6 +227,17 @@ export function createLoginHandler(
   }
 
   return {
+    async accountStatus(
+      ids: readonly AccountId[],
+      signal: AbortSignal,
+    ): Promise<Partial<Record<AccountId, AccountStatus>>> {
+      const adapter = await ready
+      signal.throwIfAborted()
+      if (!credentials || !adapter?.listRoles) {
+        return Object.fromEntries(ids.map((id) => [id, { state: 'unavailable' }]))
+      }
+      return accountStatuses(ids, credentials, adapter.listRoles.bind(adapter), readAvatar, signal)
+    },
     async methods(): Promise<readonly LoginMethod[]> {
       if (!(await ready) || lifetime.aborted || !credentials) return []
       return (await storedGrants(credentials, lifetime)).length

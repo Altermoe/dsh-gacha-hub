@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { accountId, type AccountId } from '../archive.js'
-import { GachaError } from '../bridge.js'
+import { GachaError, type AccountStatus } from '../bridge.js'
 import type { LoginRole } from '../login.js'
 import type { Game } from '../preferences.js'
 import type { LoginProvider } from './login-provider.js'
@@ -77,6 +77,73 @@ export async function storedGrants(credentials: HostCredentials, signal: AbortSi
   }
   signal.throwIfAborted()
   return grants
+}
+
+type DiscoverRoles = NonNullable<LoginProvider['listRoles']>
+type ReadAvatar = (aid: string, signal: AbortSignal) => Promise<string | undefined>
+
+async function checkGrantRoles(
+  session: MiyousheSession,
+  discover: DiscoverRoles,
+  signal: AbortSignal,
+) {
+  try {
+    const roles = grantSchema.shape.roles.parse(await discover(session, signal))
+    return new Set(roles.map(({ game, uid }) => accountId(game, uid)))
+  } catch (error) {
+    signal.throwIfAborted()
+    if (error instanceof GachaError) {
+      if (error.code === 'invalid-credentials' || error.code === 'login-expired') return 'expired'
+      if (error.code === 'no-account') return 'missing'
+    }
+    return 'error'
+  }
+}
+
+async function checkGrant(
+  { session }: PublisherGrant,
+  discover: DiscoverRoles,
+  readAvatar: ReadAvatar,
+  signal: AbortSignal,
+) {
+  const [roles, avatarUrl] = await Promise.all([
+    checkGrantRoles(session, discover, signal),
+    readAvatar(session.aid, signal).catch(() => undefined),
+  ])
+  signal.throwIfAborted()
+  return { roles, avatarUrl }
+}
+
+export async function accountStatuses(
+  ids: readonly AccountId[],
+  credentials: HostCredentials,
+  discover: DiscoverRoles,
+  readAvatar: ReadAvatar,
+  signal: AbortSignal,
+): Promise<Partial<Record<AccountId, AccountStatus>>> {
+  if (!ids.length) return {}
+  const grants = await storedGrants(credentials, signal)
+  const checks = new Map<PublisherGrant, ReturnType<typeof checkGrant>>()
+  const result = await Promise.all(
+    Array.from(new Set(ids), async (id): Promise<[AccountId, AccountStatus]> => {
+      const [grant, conflicting] = grants.filter(({ publisher, roles }) =>
+        roles.some(
+          ({ game, uid }) => publisherByGame[game] === publisher && accountId(game, uid) === id,
+        ),
+      )
+      if (conflicting) return [id, { state: 'error' }]
+      if (!grant) return [id, { state: 'missing' }]
+      let check = checks.get(grant)
+      if (!check) {
+        check = checkGrant(grant, discover, readAvatar, signal)
+        checks.set(grant, check)
+      }
+      const { roles, avatarUrl } = await check
+      const state = roles instanceof Set ? (roles.has(id) ? 'valid' : 'missing') : roles
+      return [id, { state, ...(avatarUrl ? { avatarUrl } : {}) }]
+    }),
+  )
+  return Object.fromEntries(result)
 }
 
 async function updateRoles(

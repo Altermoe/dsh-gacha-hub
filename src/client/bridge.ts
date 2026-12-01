@@ -23,7 +23,10 @@ export function connectHub(rpc: ClientRpc): HubCall {
     if (result.ok) return result.value as HubEndpoints[K]['output']
     // Older Hosts reject capability endpoints introduced by newer Clients.
     if (
-      (endpoint === 'login-methods' || endpoint === 'refresh-accounts') &&
+      (endpoint === 'login-methods' ||
+        endpoint === 'refresh-accounts' ||
+        endpoint === 'account-status' ||
+        endpoint === 'delete-account') &&
       result.error.code === 'invalid-request'
     ) {
       throw new GachaError('login-host-outdated')

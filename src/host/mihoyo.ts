@@ -4,6 +4,13 @@ import { privateHistory, type MihoyoHistoryService } from './history-source.js'
 
 const passport = 'https://passport-api.mihoyo.com/account/ma-cn-passport/app'
 const roleList = 'https://api-takumi.miyoushe.com/binding/api/getUserGameRolesByStoken'
+const profileDetail = 'https://bbs-api.miyoushe.com/user/api/getUserFullInfo'
+const avatarHosts = new Set([
+  'bbs-static.miyoushe.com',
+  'upload-bbs.miyoushe.com',
+  'bbs-static.mihoyo.com',
+  'upload-bbs.mihoyo.com',
+])
 const noPersistentCache = { get: () => undefined, set() {}, remove() {}, clear() {} }
 
 export interface MihoyoAppRequest {
@@ -144,6 +151,22 @@ function readRole(value: unknown): MiyousheRole {
   }
 }
 
+function readAvatar(value: unknown, aid: string): string | undefined {
+  const profile = object(object(value).user_info)
+  if (uid(profile.uid) !== aid) throw new MihoyoRequestError('invalid-response')
+  if (typeof profile.avatar_url !== 'string' || profile.avatar_url.length > 2048) return
+  const url = URL.parse(profile.avatar_url)
+  if (
+    url?.protocol === 'https:' &&
+    avatarHosts.has(url.hostname) &&
+    !url.port &&
+    !url.username &&
+    !url.password
+  ) {
+    return url.href
+  }
+}
+
 /** Creates a Host-side request service. Each call carries only its own credentials. */
 export function createMihoyoService({
   appHeaders,
@@ -252,6 +275,14 @@ export function createMihoyoService({
         headers,
         signal: signal ?? null,
         transform: (value) => list(object(value).list).map(readRole),
+      })
+    },
+    async getAvatar(aid: string, signal?: AbortSignal): Promise<string | undefined> {
+      const url = new URL(profileDetail)
+      url.searchParams.set('uid', aid)
+      return alova.Get(url.href, {
+        signal: signal ?? null,
+        transform: (value) => readAvatar(value, aid),
       })
     },
     async createGenshinWishAccess(

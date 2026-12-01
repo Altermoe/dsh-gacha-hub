@@ -24,6 +24,15 @@ const handlers = {
     schema: z.null(),
     run: (_input, store) => store.list(),
   },
+  'account-status': {
+    authenticated: true,
+    schema: z.object({ ids: z.array(accountIdSchema) }),
+    run: ({ ids }, store, signal, login) =>
+      login.accountStatus(
+        ids.filter((id) => store.get(id)),
+        signal,
+      ),
+  },
   'refresh-accounts': {
     authenticated: true,
     schema: z.null(),
@@ -33,11 +42,15 @@ const handlers = {
     authenticated: true,
     schema: z.object({ id: accountIdSchema, mode: z.enum(refreshModes) }),
     async run({ id, mode }, store, signal, login) {
-      const account = store.get(id)
-      if (!account) throw new GachaError('no-account')
-      const getPage = await login.openHistory(account, signal)
-      const { history, heads } = await readAccountHistory(account, mode, getPage, signal)
-      return store.merge(account.game, history, account.player, signal, heads)
+      const { account, signal: operation } = store.openRefresh(id, signal)
+      try {
+        const getPage = await login.openHistory(account, operation)
+        const { history, heads } = await readAccountHistory(account, mode, getPage, operation)
+        return await store.merge(account.game, history, account.player, operation, heads)
+      } catch (error) {
+        operation.throwIfAborted()
+        throw error
+      }
     },
   },
   'preview-import': {
@@ -89,8 +102,19 @@ const handlers = {
     },
   },
   'save-account': {
-    schema: z.object({ id: accountIdSchema, alias: profileNameSchema, player: profileNameSchema }),
+    schema: z.object({
+      id: accountIdSchema,
+      alias: profileNameSchema,
+      player: profileNameSchema.optional(),
+    }),
     run: (input, store, signal) => store.edit(input, signal),
+  },
+  'delete-account': {
+    schema: z.object({ id: accountIdSchema }),
+    async run({ id }, store, signal) {
+      await store.delete(id, signal)
+      return null
+    },
   },
   'login-methods': {
     authenticated: true,
