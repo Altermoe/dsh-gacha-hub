@@ -23,6 +23,14 @@
 6. 未经用户明确要求，不安装/启用插件、不修改 DSH profile、不推送远端、不创建定时任务。
 7. 不执行破坏性 Git 操作，不提交 `.env`、凭据、缓存、构建产物或无关文件。
 
+## 加密代码
+
+- 增改 `login/private/` 前确认工作树已用 git-crypt 解锁。需要密钥时，使用已登录的 Infisical CLI，从自托管实例的
+  `dsh-gacha-hub` 项目（slug `dsh-gacha-hub-m-r1z`）、`dev` 环境、根目录 `/` 读取
+  `DSH_GACHA_HUB_GIT_CRYPT_KEY_B64`。具体命令查 CLI 帮助或 [Infisical 官方文档](https://infisical.com/docs/cli/overview)。
+- 将 Base64 值解码后用于解锁。临时密钥文件应放在仓库外、限制权限并在使用后删除。严禁将密钥或其 Base64 值
+  写入仓库、日志或聊天。提交前确认 Git 索引中的私有文件已加密。
+
 ## 代码约定
 
 - 使用 TypeScript 严格模式、ESM 和显式 `.js` 相对导入后缀。
