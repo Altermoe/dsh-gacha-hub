@@ -2,10 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { Account } from '../archive.js'
 import type { HubCall, MergeResult, RefreshMode, RefreshProgress } from '../bridge.js'
 
-interface ActiveRefresh {
-  requestId: string
+export type RefreshSource = 'miyoushe' | 'client'
+
+export interface RefreshTarget {
   account: Account
   mode: RefreshMode
+  source: RefreshSource
+  gamePath: string | undefined
+}
+
+interface ActiveRefresh extends RefreshTarget {
+  requestId: string
   progress?: RefreshProgress
   cancelPending?: boolean
   cancelError?: unknown
@@ -34,7 +41,7 @@ function sameProgress(before: RefreshProgress | undefined, next: RefreshProgress
 
 export function useRefresh(
   call: HubCall,
-  onFinish: (account: Account, mode: RefreshMode, outcome: RefreshOutcome) => void,
+  onFinish: (target: RefreshTarget, outcome: RefreshOutcome) => void,
 ) {
   const [active, setActive] = useState<ActiveRefresh>()
   const request = useRef<{ id: string; controller: AbortController }>()
@@ -49,13 +56,14 @@ export function useRefresh(
     setActive((before) => (before?.requestId === id ? change(before) : before))
   }
 
-  async function start(account: Account, mode: RefreshMode) {
+  async function start(target: RefreshTarget) {
     if (request.current) return
+    const { account, mode, source, gamePath } = target
     const requestId = newRequestId()
     const controller = new AbortController()
     const { signal } = controller
     request.current = { id: requestId, controller }
-    setActive({ account, mode, requestId })
+    setActive({ ...target, requestId })
     let timer: ReturnType<typeof setTimeout> | undefined
 
     async function poll() {
@@ -81,7 +89,11 @@ export function useRefresh(
       // Check Host support before starting a refresh that the Client could not monitor.
       await call('refresh-progress', { requestId }, signal)
       signal.throwIfAborted()
-      const result = call('refresh', { id: account.id, mode, requestId }, signal)
+      const input = { id: account.id, mode, requestId }
+      const result =
+        source === 'client'
+          ? call('refresh-client', { ...input, ...(gamePath && { gamePath }) }, signal)
+          : call('refresh', input, signal)
       void poll()
       outcome = { result: await result }
     } catch (error) {
@@ -93,7 +105,7 @@ export function useRefresh(
     controller.abort()
     request.current = undefined
     setActive(undefined)
-    onFinish(account, mode, outcome)
+    onFinish(target, outcome)
   }
 
   async function cancel() {

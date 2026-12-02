@@ -2,6 +2,7 @@ import { GachaError, type ErrorCode } from '../bridge.js'
 import type { DiagnosticOperationContext } from '../diagnostics.js'
 import type { ArchiveStore } from './archive-store.js'
 import { createDiagnosticLog } from './diagnostics.js'
+import type { LoginProvider } from './login-provider.js'
 import { createLoginHandler } from './login.js'
 import { operations, type LoginHandler, type OperationEndpoint } from './operations.js'
 import {
@@ -49,10 +50,11 @@ export function createHubHandler(
   archive: Promise<ArchiveStore>,
   lifetime: AbortSignal,
   getSession?: () => OnlineSession | undefined,
+  provider = Promise.resolve<LoginProvider | undefined>(undefined),
 ): Handler {
   const diagnostics = createDiagnosticLog()
   const refreshProgress = createRefreshProgress()
-  const offline = createLoginHandler(Promise.resolve(undefined), lifetime)
+  const withoutCredentials = createLoginHandler(provider, lifetime)
   return async (endpoint, payload, transport, peer) => {
     if (peer.principal.kind !== 'owner') return failure('unavailable')
     if (endpoint === 'diagnostic-log') {
@@ -85,7 +87,7 @@ export function createHubHandler(
             payload,
             store,
             signal,
-            session?.login ?? offline,
+            session?.login ?? withoutCredentials,
             refreshProgress.open,
             setContext,
           )

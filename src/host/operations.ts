@@ -1,10 +1,11 @@
 import { z } from 'zod'
-import { accountId, compareDraws, type AccountId } from '../archive.js'
+import { accountId, compareDraws, type Account, type AccountId } from '../archive.js'
 import { GachaError, refreshModes, type HubEndpoints } from '../bridge.js'
 import type { DiagnosticOperationContext } from '../diagnostics.js'
 import type { Game } from '../preferences.js'
 import type { ArchiveStore } from './archive-store.js'
 import { readAccountHistory } from './history.js'
+import type { ClientHistoryAccess, HistoryPageReader } from './login-provider.js'
 import { loginRequestSchema, type createLoginHandler } from './login.js'
 import {
   accountIdSchema,
@@ -36,6 +37,55 @@ export interface OperationHandle<K extends OperationEndpoint> {
 
 function accountGame(id: AccountId): Game {
   return id.slice(0, id.indexOf('_')) as Game
+}
+
+const refreshRequest = z.object({
+  id: accountIdSchema,
+  mode: z.enum(refreshModes),
+  requestId: refreshRequestIdSchema.optional(),
+})
+
+function refreshContext({
+  id,
+  mode,
+}: HubEndpoints['refresh']['input']): DiagnosticOperationContext {
+  return { game: accountGame(id), mode }
+}
+
+async function refreshAccount(
+  { id, mode, requestId }: HubEndpoints['refresh']['input'],
+  store: ArchiveStore,
+  signal: AbortSignal,
+  trackRefresh: TrackRefresh,
+  openHistory: (
+    account: Account,
+    signal: AbortSignal,
+  ) => Promise<HistoryPageReader | ClientHistoryAccess>,
+) {
+  const task = requestId === undefined ? undefined : trackRefresh(requestId, signal)
+  let operation = task?.signal ?? signal
+  try {
+    const { account, signal: refresh } = store.openRefresh(id, operation)
+    operation = refresh
+    const source = await openHistory(account, operation)
+    const { history, heads } = await readAccountHistory(
+      account,
+      mode,
+      source,
+      operation,
+      task?.report,
+    )
+    operation.throwIfAborted()
+    task?.report({ stage: 'saving' })
+    return await store.merge(account.game, history, account.player, operation, {
+      historyHeads: heads,
+    })
+  } catch (error) {
+    operation.throwIfAborted()
+    throw error
+  } finally {
+    task?.close()
+  }
 }
 
 const fileRequest = z.object({ game: gameSchema, contents: z.string() })
@@ -88,38 +138,26 @@ export const operations: { [K in OperationEndpoint]: OperationHandle<K> } = {
   },
   refresh: {
     authenticated: true,
-    schema: z.object({
-      id: accountIdSchema,
-      mode: z.enum(refreshModes),
-      requestId: refreshRequestIdSchema.optional(),
+    schema: refreshRequest,
+    context: refreshContext,
+    invoke: (input, store, signal, login, trackRefresh) =>
+      refreshAccount(input, store, signal, trackRefresh, login.openHistory),
+  },
+  'refresh-client': {
+    schema: refreshRequest.extend({
+      gamePath: z
+        .string()
+        .max(4096)
+        .trim()
+        .min(1)
+        .refine((path) => !path.includes('\0'))
+        .optional(),
     }),
-    context: ({ id, mode }) => ({ game: accountGame(id), mode }),
-    async invoke({ id, mode, requestId }, store, signal, login, trackRefresh) {
-      const task = requestId === undefined ? undefined : trackRefresh(requestId, signal)
-      let operation = task?.signal ?? signal
-      try {
-        const { account, signal: refresh } = store.openRefresh(id, operation)
-        operation = refresh
-        const getPage = await login.openHistory(account, operation)
-        const { history, heads } = await readAccountHistory(
-          account,
-          mode,
-          getPage,
-          operation,
-          task?.report,
-        )
-        operation.throwIfAborted()
-        task?.report({ stage: 'saving' })
-        return await store.merge(account.game, history, account.player, operation, {
-          historyHeads: heads,
-        })
-      } catch (error) {
-        operation.throwIfAborted()
-        throw error
-      } finally {
-        task?.close()
-      }
-    },
+    context: refreshContext,
+    invoke: (input, store, signal, login, trackRefresh) =>
+      refreshAccount(input, store, signal, trackRefresh, (account, operation) =>
+        login.openClientHistory(account, input.gamePath, operation),
+      ),
   },
   'preview-import': {
     schema: fileRequest,

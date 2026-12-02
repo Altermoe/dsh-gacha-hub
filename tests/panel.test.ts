@@ -19,7 +19,7 @@ import {
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
-import { RefreshActivity, RefreshForm } from '../src/client/RefreshPanel.js'
+import { RefreshActivity, RefreshForm, RefreshPanel } from '../src/client/RefreshPanel.js'
 import { getPlayerScope } from '../src/client/view.js'
 import type { DiagnosticEntry } from '../src/diagnostics.js'
 import { games, pages } from '../src/preferences.js'
@@ -126,9 +126,10 @@ test('overview puts user management beside the user filter and keeps game accoun
   }
 })
 
-test('both online refresh dialogs are accessible from the toolbar once the archive loads', () => {
+test('both refresh buttons pair their dialog trigger with a separately named source menu', () => {
   for (const dictionary of Object.values(dictionaries)) {
-    const t: Translate = (label) => dictionary[label]
+    const t: Translate = (label, params) =>
+      dictionary[label].replace('{mode}', String(params?.mode))
     const html = renderToStaticMarkup(createElement(Panel, { t, config: undefined, call }))
     const header = /<\/nav><section class="gh-main"[^>]*><header\b[^>]*>(.*?)<\/header>/.exec(
       html,
@@ -142,6 +143,12 @@ test('both online refresh dialogs are accessible from the toolbar once the archi
       assert.ok(refresh, `Missing toolbar control ${t(label)}`)
       assert.match(refresh, /\sdisabled=""/)
       assert.match(refresh, /aria-haspopup="dialog"/)
+      const options = buttons.find((button) =>
+        button.includes(`aria-label="${t('refresh.options', { mode: t(label) })}"`),
+      )
+      assert.ok(options)
+      assert.match(options, /\sdisabled=""/)
+      assert.match(options, /aria-haspopup="menu"/)
     }
 
     assert.ok(buttons.every((button) => !/aria-label="(?:Sync|同步)(?:"| ·)/.test(button)))
@@ -292,6 +299,7 @@ test('refresh uses only signed-in roles in the visible scope and requires a choi
           createElement(RefreshForm, {
             t,
             mode,
+            source: 'miyoushe',
             accounts: visible,
             availableIds: eligible.map(({ id }) => id),
             failed,
@@ -330,6 +338,57 @@ test('refresh uses only signed-in roles in the visible scope and requires a choi
   }
 })
 
+test('client refresh accepts archived roles, keeps a failed directory for retry, and uses game-specific guidance', () => {
+  const accounts = games.map((game, i): Account => {
+    const uid = String(100000001 + i)
+    return { id: accountId(game, uid), game, uid, alias: '', player: '', timezone: 8, records: [] }
+  })
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (key, params) =>
+      dictionary[key].replace('{uid}', String(params?.uid ?? ''))
+    for (const account of accounts) {
+      const gamePath = '/mnt/c/Games/Game'
+      const render = (
+        available: Account[],
+        failed?: { account: Account; gamePath: string; error: unknown },
+      ) =>
+        renderToStaticMarkup(
+          createElement(RefreshPanel, {
+            t,
+            call,
+            mode: 'full',
+            source: 'client',
+            accounts: available,
+            failed,
+            onManage: () => assert.fail(),
+            onStart: () => assert.fail(),
+          }),
+        )
+      const single = render([account])
+      assert.ok(single.includes(t('refresh.clientHint')))
+      assert.ok(single.includes(t('refresh.clientPath')))
+      assert.ok(single.includes(t('account.uid', { uid: account.uid })))
+      assert.doesNotMatch(single, /<button\b[^>]*type="submit"[^>]*disabled/)
+
+      const multiple = render(accounts)
+      assert.ok(multiple.includes(t('refresh.clientRolePlaceholder')))
+      assert.match(multiple, /<button\b[^>]*type="submit"[^>]*disabled/)
+
+      const failed = render(accounts, {
+        account,
+        error: new GachaError('login-account-mismatch'),
+        gamePath,
+      })
+      assert.ok(failed.includes(t('refresh.clientMismatch').replaceAll("'", '&#x27;')))
+      assert.ok(failed.includes(`value="${gamePath}"`))
+      assert.ok(!failed.includes(t('refresh.signInAgain')))
+      assert.doesNotMatch(failed, /<button\b[^>]*type="submit"[^>]*disabled/)
+
+      assert.ok(render([]).includes(t('refresh.clientNoAccounts')))
+    }
+  }
+})
+
 test('refresh activity shows current work, accessible pool progress and separate hide and cancel buttons', () => {
   const game = 'star-rail'
   const uid = '100000001'
@@ -345,11 +404,17 @@ test('refresh activity shows current work, accessible pool progress and separate
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (key, params) =>
       dictionary[key].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
-    const render = (progress: RefreshProgress, canCancel: boolean, cancelError?: GachaError) =>
+    const render = (
+      progress: RefreshProgress,
+      canCancel: boolean,
+      cancelError?: GachaError,
+      source: 'miyoushe' | 'client' = 'miyoushe',
+    ) =>
       renderToStaticMarkup(
         createElement(RefreshActivity, {
           t,
           account,
+          source,
           progress,
           canCancel,
           cancelError,
@@ -384,6 +449,11 @@ test('refresh activity shows current work, accessible pool progress and separate
       assert.doesNotMatch(indeterminate, /aria-valuenow/)
       assert.match(indeterminate, /<button\b[^>]*gh-btn-danger[^>]*disabled/)
     }
+    assert.ok(
+      render({ stage: 'authorizing' }, true, undefined, 'client').includes(
+        t('refresh.clientReading'),
+      ),
+    )
     const saving = render({ stage: 'saving' }, false)
     assert.ok(saving.includes(t('refresh.saving')))
     assert.match(saving, /role="progressbar"[^>]*aria-valuemax="6"[^>]*aria-valuenow="6"/)

@@ -48,12 +48,13 @@ export function apply(ctx: Context): void {
     const archive = domain.then((opened) =>
       createArchiveStore(opened.table('accounts'), opened.table('users')),
     )
+    const loginProvider = loadLoginProvider()
     let session: OnlineSession | undefined
     scope.inject(['credentials'], (online) => {
       const controller = new AbortController()
       const signal = AbortSignal.any([lifetime.signal, controller.signal])
       const { credentials } = online as Context & { credentials: HostCredentials }
-      const login = createLoginHandler(loadLoginProvider(), signal, credentials)
+      const login = createLoginHandler(loginProvider, signal, credentials)
       online.effect(() => {
         session = { login, signal }
         return () => {
@@ -74,7 +75,7 @@ export function apply(ctx: Context): void {
     )
     connection.rpc.handle(
       channel,
-      createHubHandler(archive, lifetime.signal, () => session),
+      createHubHandler(archive, lifetime.signal, () => session, loginProvider),
     )
   })
 }

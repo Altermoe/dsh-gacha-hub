@@ -9,11 +9,13 @@ export function Menu({
   children,
   align = 'start',
   className,
+  onCloseAutoFocus,
 }: {
   trigger: ReactElement
   children: ReactNode
   align?: 'start' | 'center' | 'end'
   className?: string
+  onCloseAutoFocus?: (event: Event) => void
 }) {
   return (
     <DropdownMenu.Root>
@@ -24,6 +26,7 @@ export function Menu({
           sideOffset={6}
           collisionPadding={8}
           className={cn('gh-scope gh-menu', className)}
+          onCloseAutoFocus={onCloseAutoFocus}
         >
           {children}
         </DropdownMenu.Content>

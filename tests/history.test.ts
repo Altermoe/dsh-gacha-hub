@@ -8,7 +8,7 @@ import { createArchiveStore } from '../src/host/archive-store.js'
 import { readAccountHistory } from '../src/host/history.js'
 import { createHubHandler } from '../src/host/hub.js'
 import { createLoginHandler } from '../src/host/login.js'
-import type { HistoryPageReader } from '../src/host/login-provider.js'
+import type { HistoryPageReader, LoginProvider } from '../src/host/login-provider.js'
 import { games, type Game } from '../src/preferences.js'
 
 const uid = '102350006'
@@ -175,6 +175,104 @@ function pause() {
     },
   }
 }
+
+test('refreshes a client account without credentials and preserves full and incremental paging', async () => {
+  for (const mode of ['incremental', 'full']) {
+    const { store, current } = fixture(async () => assert.fail('Unexpected online history request'))
+    const gamePath = '/mnt/d/Games/Genshin Impact'
+    const cursors: string[] = []
+    const provider: LoginProvider = {
+      async start() {
+        assert.fail('Unexpected login')
+      },
+      async openClientHistory(target, path) {
+        assert.deepEqual(target, { game: 'genshin', uid })
+        assert.equal(path, gamePath)
+        return {
+          market: 'global',
+          lang: 'en-us',
+          region: 'os_usa',
+          async getPage(pool, id, page) {
+            if (pool !== '100') return { list: [] }
+            cursors.push(id)
+            const next = ['11', '10', '9'][page - 1]
+            return { list: next ? [row(next, pool)] : [] }
+          },
+        }
+      },
+    }
+    const handle = createHubHandler(
+      Promise.resolve(store),
+      signal,
+      undefined,
+      Promise.resolve(provider),
+    )
+    const input = { id: current().id, mode, gamePath: ` ${gamePath} ` }
+    assert.equal(
+      (await handle('refresh-client', input, signal, { principal: { kind: 'guest' } })).ok,
+      false,
+    )
+    assert.deepEqual(await handle('refresh-client', input, signal, owner), {
+      ok: true,
+      value: { added: mode === 'incremental' ? 1 : 2, duplicates: 1 },
+    })
+    assert.deepEqual(cursors, mode === 'incremental' ? ['0', '11'] : ['0', '11', '10', '9'])
+    assert.equal(current().records.find(({ id }) => id === '11')?.time, '2024-09-01T07:30:00.000Z')
+    assert.equal(current().alias, 'Nickname')
+    assert.equal(current().player, 'Player')
+    assert.deepEqual(current().historyHeads, { '100': '11' })
+    const log = await handle('diagnostic-log', null, signal, owner)
+    assert.ok(log.ok)
+    const { entries } = log.value as DiagnosticLogSnapshot
+    const [entry] = entries
+    assert.ok(entry?.kind === 'operation')
+    assert.equal(entry.operation, 'refresh-client')
+    assert.equal(JSON.stringify(log).includes(gamePath), false)
+  }
+})
+
+test('reports unavailable client refresh and cancels cache lookup before saving', async () => {
+  const { store, current, input, handle } = fixture(async () => ({ list: [] }))
+  const unavailable = await handle('refresh-client', input, signal, owner)
+  assert.ok(!unavailable.ok)
+  assert.equal(unavailable.error.code, 'client-refresh-unavailable')
+
+  const initial = current()
+  const locate = pause()
+  const provider: LoginProvider = {
+    async start() {
+      assert.fail('Unexpected login')
+    },
+    async openClientHistory(_account, path, operation) {
+      assert.equal(path, undefined)
+      await locate.wait()
+      operation.throwIfAborted()
+      assert.fail('Expected cache lookup to be cancelled')
+    },
+  }
+  const local = createHubHandler(
+    Promise.resolve(store),
+    signal,
+    undefined,
+    Promise.resolve(provider),
+  )
+  const requestId = randomUUID()
+  const pending = local('refresh-client', { ...input, requestId }, signal, owner)
+  await locate.reached
+  assert.deepEqual(await local('refresh-progress', { requestId }, signal, owner), {
+    ok: true,
+    value: { stage: 'authorizing' },
+  })
+  assert.deepEqual(await local('refresh-progress', { requestId, cancel: true }, signal, owner), {
+    ok: true,
+    value: { stage: 'cancelling' },
+  })
+  locate.resume()
+  const cancelled = await pending
+  assert.ok(!cancelled.ok)
+  assert.equal(cancelled.error.code, 'refresh-cancelled')
+  assert.deepEqual(current(), initial)
+})
 
 test('reports authorization, pool and page progress, then lets the archive write finish', async () => {
   const authorize = pause()

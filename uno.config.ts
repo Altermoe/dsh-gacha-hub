@@ -104,9 +104,13 @@ export default defineConfig({
     'gh-account-identity': 'flex min-w-0 items-center gap-2',
     'gh-selector-avatar':
       'grid size-8 shrink-0 place-items-center overflow-hidden rounded-full bg-tint/10 text-tint',
-    'gh-actions': 'ml-auto flex shrink-0 items-center gap-0.5',
+    'gh-actions': 'ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-0.5',
+    'gh-tool-split':
+      'inline-flex shrink-0 items-stretch rounded-md border border-solid border-line',
     'gh-tool':
-      'inline-flex size-8 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[840px]:w-auto @[840px]:px-2',
+      'inline-flex size-8 shrink-0 select-none items-center justify-center gap-1.5 rounded-md text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink disabled:pointer-events-none disabled:opacity-40 data-[state=open]:bg-hover data-[state=open]:text-ink data-[split=true]:rounded-r-none active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[840px]:w-auto @[840px]:px-2',
+    'gh-tool-menu':
+      'inline-flex w-5 shrink-0 select-none items-center justify-center rounded-r-md border-l border-l-solid border-line text-soft transition-colors @hover:bg-hover @hover:text-ink data-[state=open]:bg-hover data-[state=open]:text-ink active:bg-active disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2',
     'gh-tool-label': 'hidden whitespace-nowrap @[840px]:inline',
     'gh-tool-inflight': 'bg-accent/10 text-accent',
     'gh-dot': 'size-1.5 shrink-0 rounded-full bg-tint',

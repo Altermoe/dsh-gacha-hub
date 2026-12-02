@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import type { Account } from '../archive.js'
 import { GachaError, type ErrorCode } from '../bridge.js'
 import type { LoginContinuation, LoginRole, LoginStart, LoginState } from '../login.js'
 import { createMihoyoService, type MiyousheSession } from './mihoyo.js'
@@ -18,6 +19,13 @@ export type HistoryPageReader = (
   signal: AbortSignal,
 ) => Promise<Record<string, unknown>>
 
+export interface ClientHistoryAccess {
+  getPage: HistoryPageReader
+  market: 'cn' | 'global'
+  lang: string
+  region?: string | null
+}
+
 export interface LoginProvider {
   start(input: LoginStart, signal: AbortSignal): Promise<ProviderStep>
   listRoles?(session: MiyousheSession, signal: AbortSignal): Promise<readonly LoginRole[]>
@@ -26,6 +34,11 @@ export interface LoginProvider {
     role: LoginRole,
     signal: AbortSignal,
   ): Promise<HistoryPageReader>
+  openClientHistory?(
+    account: Pick<Account, 'game' | 'uid'>,
+    gamePath: string | undefined,
+    signal: AbortSignal,
+  ): Promise<ClientHistoryAccess>
 }
 
 type ProviderError = Extract<
@@ -37,6 +50,9 @@ type ProviderError = Extract<
   | 'no-account'
   | 'expired-link'
   | 'sync-failed'
+  | 'client-path-not-found'
+  | 'client-history-not-found'
+  | 'login-account-mismatch'
 >
 
 interface ProviderModule {

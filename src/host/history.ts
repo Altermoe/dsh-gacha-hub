@@ -9,7 +9,7 @@ import {
 import { GachaError, type RefreshMode, type RefreshProgress } from '../bridge.js'
 import type { Game } from '../preferences.js'
 import { readHistoryLink } from './history-source.js'
-import type { HistoryPageReader } from './login-provider.js'
+import type { ClientHistoryAccess, HistoryPageReader } from './login-provider.js'
 import { createMihoyoService, MihoyoRequestError } from './mihoyo.js'
 import { inputUidSchema, readRecord, timezoneSchema } from './records.js'
 
@@ -127,10 +127,14 @@ async function readPages(
 export function readAccountHistory(
   account: Account,
   mode: RefreshMode,
-  getPage: HistoryPageReader,
+  source: HistoryPageReader | ClientHistoryAccess,
   signal: AbortSignal,
   onPage?: ObserveHistoryPage,
 ) {
+  const { getPage, ...metadata } =
+    typeof source === 'function'
+      ? { getPage: source, market: 'cn' as const, lang: 'zh-cn' }
+      : source
   const checkpoints = new Map<string, string>()
   if (mode === 'incremental') {
     for (const { pool, id } of account.records) {
@@ -143,10 +147,9 @@ export function readAccountHistory(
   }
   return readPages(
     {
+      ...metadata,
       game: account.game,
       uid: account.uid,
-      market: 'cn',
-      lang: 'zh-cn',
       pools: poolTypes[account.game],
       checkpoints,
     },

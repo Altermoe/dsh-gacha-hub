@@ -3,16 +3,19 @@ import { poolTypes, type Account, type AccountId } from '../archive.js'
 import { GachaError, type HubCall, type RefreshMode, type RefreshProgress } from '../bridge.js'
 import { useRequest } from './bridge.js'
 import { errorLabel, formatCount, pageName, poolName, type Translate } from './copy.js'
+import type { RefreshSource, RefreshTarget } from './refresh.js'
 import { Button } from './ui/Button.js'
 import { Select } from './ui/Select.js'
+import { TextField } from './ui/TextField.js'
 
 interface RefreshFormProps {
   t: Translate
   mode: RefreshMode
+  source: RefreshSource
   accounts: readonly Account[]
   onManage: () => void
-  onStart: (account: Account) => void
-  failed?: { account: Account; error: unknown } | undefined
+  onStart: (target: RefreshTarget) => void
+  failed?: { account: Account; gamePath?: string | undefined; error: unknown } | undefined
 }
 
 function describeAccount(t: Translate, { game, alias, uid }: Account) {
@@ -26,13 +29,21 @@ function needsLogin(error: unknown) {
   )
 }
 
-export function refreshErrorLabel(t: Translate, error: unknown) {
-  if (needsLogin(error)) return t('refresh.signInAgain')
-  if (error instanceof GachaError && error.code === 'expired-link') return t('refresh.expired')
+export function refreshErrorLabel(t: Translate, error: unknown, source: RefreshSource) {
+  if (source === 'miyoushe' && needsLogin(error)) return t('refresh.signInAgain')
+  if (error instanceof GachaError && error.code === 'expired-link')
+    return t(source === 'client' ? 'refresh.clientExpired' : 'refresh.expired')
+  if (source === 'client' && error instanceof GachaError && error.code === 'login-account-mismatch')
+    return t('refresh.clientMismatch')
   return errorLabel(t, error)
 }
 
 export function RefreshPanel(props: RefreshFormProps & { call: HubCall }) {
+  if (props.source === 'client') return <RefreshForm {...props} />
+  return <MiyousheRefreshPanel {...props} />
+}
+
+function MiyousheRefreshPanel(props: RefreshFormProps & { call: HubCall }) {
   const { t, call } = props
   const [ids, setIds] = useState<readonly AccountId[]>()
   const [error, setError] = useState<unknown>()
@@ -81,26 +92,29 @@ export function RefreshPanel(props: RefreshFormProps & { call: HubCall }) {
 export function RefreshForm({
   t,
   mode,
+  source,
   accounts,
   availableIds,
   onManage,
   onStart,
   failed,
-}: RefreshFormProps & { availableIds: readonly AccountId[] }) {
-  const targets = accounts.filter(({ id }) => availableIds.includes(id))
+}: RefreshFormProps & { availableIds?: readonly AccountId[] }) {
+  const client = source === 'client'
+  const targets = client ? accounts : accounts.filter(({ id }) => availableIds?.includes(id))
   const [selection, setSelection] = useState(failed?.account.id)
+  const [gamePath, setGamePath] = useState(failed?.gamePath ?? '')
   const [error, setError] = useState(failed?.error)
   const account = targets.length === 1 ? targets[0] : targets.find(({ id }) => id === selection)
   const alert = error !== undefined && (
     <p role="alert" className="text-sm text-danger">
-      {refreshErrorLabel(t, error)}
+      {refreshErrorLabel(t, error, source)}
     </p>
   )
 
   if (!targets.length) {
     return (
       <div className="gh-dialog-stack">
-        <p className="gh-note">{t('refresh.noAccounts')}</p>
+        <p className="gh-note">{t(client ? 'refresh.clientNoAccounts' : 'refresh.noAccounts')}</p>
         {alert}
         <Button className="justify-self-start" onClick={onManage}>
           {t('account.manage')}
@@ -113,7 +127,7 @@ export function RefreshForm({
       className="gh-dialog-stack"
       onSubmit={(event) => {
         event.preventDefault()
-        if (account) onStart(account)
+        if (account) onStart({ account, mode, source, gamePath: gamePath.trim() || undefined })
       }}
     >
       {targets.length === 1 && account ? (
@@ -122,12 +136,15 @@ export function RefreshForm({
         <Select
           label={t('account.login.role')}
           value={account?.id}
-          placeholder={t('account.login.rolePlaceholder')}
+          placeholder={t(
+            client ? 'refresh.clientRolePlaceholder' : 'account.login.rolePlaceholder',
+          )}
           options={targets.map((target) => ({
             value: target.id,
             label: describeAccount(t, target),
           }))}
           onChange={(id) => {
+            if (account?.game !== targets.find((target) => target.id === id)?.game) setGamePath('')
             setSelection(id)
             setError(undefined)
           }}
@@ -136,12 +153,30 @@ export function RefreshForm({
       <p className="gh-muted">
         {t(mode === 'full' ? 'refresh.fullHint' : 'refresh.incrementalHint')}
       </p>
+      {client && (
+        <>
+          <p className="gh-muted">{t('refresh.clientHint')}</p>
+          {account && (
+            <TextField
+              label={t('refresh.clientPath')}
+              value={gamePath}
+              maxLength={4096}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(path) => {
+                setGamePath(path)
+                setError(undefined)
+              }}
+            />
+          )}
+        </>
+      )}
       {alert}
       <div className="gh-toolbar">
         <Button type="submit" variant="primary" disabled={!account}>
           {t(`refresh.${mode}`)}
         </Button>
-        {needsLogin(error) && <Button onClick={onManage}>{t('account.manage')}</Button>}
+        {!client && needsLogin(error) && <Button onClick={onManage}>{t('account.manage')}</Button>}
       </div>
     </form>
   )
@@ -150,6 +185,7 @@ export function RefreshForm({
 export function RefreshActivity({
   t,
   account,
+  source,
   progress,
   canCancel,
   cancelError,
@@ -158,6 +194,7 @@ export function RefreshActivity({
 }: {
   t: Translate
   account: Account
+  source: RefreshSource
   progress: RefreshProgress
   canCancel: boolean
   cancelError?: unknown
@@ -170,7 +207,11 @@ export function RefreshActivity({
           pool: poolName(t, account.game, progress.pool),
           page: formatCount(progress.page),
         })
-      : t(`refresh.${progress.stage}`)
+      : t(
+          source === 'client' && progress.stage === 'authorizing'
+            ? 'refresh.clientReading'
+            : `refresh.${progress.stage}`,
+        )
   const total = progress.stage === 'fetching' ? progress.totalPools : poolTypes[account.game].length
   const completed =
     progress.stage === 'fetching'

@@ -294,6 +294,22 @@ export function createLoginHandler(
       signal.throwIfAborted()
       return adapter.openHistory(verified.session, verified.role, signal)
     },
+    async openClientHistory(account: Account, gamePath: string | undefined, signal: AbortSignal) {
+      const adapter = await ready
+      signal.throwIfAborted()
+      if (!adapter?.openClientHistory) throw new GachaError('client-refresh-unavailable')
+      try {
+        return await adapter.openClientHistory(
+          { game: account.game, uid: account.uid },
+          gamePath,
+          signal,
+        )
+      } catch (error) {
+        signal.throwIfAborted()
+        if (error instanceof GachaError) throw error
+        throw new GachaError('sync-failed')
+      }
+    },
     async run(
       input: LoginRequest,
       store: ArchiveStore,

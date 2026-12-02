@@ -19,6 +19,9 @@ export const errorCodes = [
   'rate-limit',
   'sync-failed',
   'refresh-cancelled',
+  'client-refresh-unavailable',
+  'client-path-not-found',
+  'client-history-not-found',
   'login-host-outdated',
   'login-unavailable',
   'login-failed',
@@ -99,6 +102,10 @@ export interface HubEndpoints {
   'refresh-accounts': { input: null; output: readonly AccountId[] }
   refresh: {
     input: { id: AccountId; mode: RefreshMode; requestId?: string | undefined }
+    output: MergeResult
+  }
+  'refresh-client': {
+    input: HubEndpoints['refresh']['input'] & { gamePath?: string | undefined }
     output: MergeResult
   }
   'refresh-progress': {

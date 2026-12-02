@@ -25,6 +25,7 @@ export function connectHub(rpc: ClientRpc): HubCall {
     if (
       (endpoint === 'login-methods' ||
         endpoint === 'refresh-accounts' ||
+        endpoint === 'refresh-client' ||
         endpoint === 'refresh-progress' ||
         endpoint === 'account-avatars' ||
         endpoint === 'account-status' ||
