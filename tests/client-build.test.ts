@@ -19,6 +19,7 @@ import { promisify } from 'node:util'
 import { runInNewContext } from 'node:vm'
 import test from 'node:test'
 import { build, createServer, normalizePath, type ViteDevServer } from 'vite'
+import { games } from '../src/preferences.js'
 
 const configFile = fileURLToPath(new URL('../vite.config.mjs', import.meta.url))
 const repositoryRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -69,21 +70,30 @@ function loadDshClient(code: string, expectedModules: readonly string[]) {
   return client
 }
 
-test('Vite dev publishes DSH-compatible Client bundles on stylesheet and locale edits', async (t) => {
+test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and game icon edits', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gacha-vite-'))
   const src = join(root, 'src/client')
   const css = join(src, 'base.css')
   const locale = join(root, 'locale/en.json')
+  const icon = join(root, 'assets/game-icons/game.webp')
+  const iconCss = 'background-image: url(../../assets/game-icons/game.webp);'
+  const firstIcon = Buffer.from('initial icon')
+  const nextIcon = Buffer.from('updated icon')
   const output = join(root, 'lib/client.js')
   let vite: ViteDevServer | undefined
   t.after(async () => {
     await vite?.close()
     await rm(root, { recursive: true, force: true })
   })
-  await Promise.all([mkdir(src, { recursive: true }), mkdir(join(root, 'locale'))])
   await Promise.all([
-    writeFile(css, '.fixture { color: red; }'),
+    mkdir(src, { recursive: true }),
+    mkdir(join(root, 'locale')),
+    mkdir(join(root, 'assets/game-icons'), { recursive: true }),
+  ])
+  await Promise.all([
+    writeFile(css, `.fixture { color: red; ${iconCss} }`),
     writeFile(locale, '{"title":"Before"}'),
+    writeFile(icon, firstIcon),
     writeFile(
       join(src, 'index.tsx'),
       `import { useState } from 'react'
@@ -110,23 +120,29 @@ export function Panel() {
   // The fixture imports both halves of the real style pipeline, so a missing
   // UnoCSS plugin in the linked rebuild fails here instead of only in dev.
   assert.match(String(initial.css), /display:\s*flex/)
-  const revision = (await stat(output)).mtimeMs
+  assert.ok(String(initial.css).includes(firstIcon.toString('base64')))
   const map = JSON.parse(await readFile(`${output}.map`, 'utf8')) as { sources: string[] }
   assert.ok(map.sources.includes('../src/client/index.tsx'))
 
+  async function waitForUpdate(matches: (client: Record<string, unknown>) => boolean) {
+    for (let i = 0; i < 100; i++) {
+      const updated = loadDshClient(await readFile(output, 'utf8'), fixtureModules)
+      if (matches(updated)) return
+      await setTimeout(50)
+    }
+    assert.fail('Vite did not publish the updated linked Client bundle')
+  }
+
   await Promise.all([
-    writeFile(css, '.fixture { color: blue; }'),
+    writeFile(css, `.fixture { color: blue; ${iconCss} }`),
     writeFile(locale, '{"title":"After"}'),
   ])
-  for (let i = 0; i < 100; i++) {
-    const updated = loadDshClient(await readFile(output, 'utf8'), fixtureModules)
-    if (updated.title === 'After' && /color:\s*blue/.test(String(updated.css))) {
-      assert.notEqual((await stat(output)).mtimeMs, revision)
-      return
-    }
-    await setTimeout(50)
-  }
-  assert.fail('Vite did not publish the updated linked Client bundle')
+  await waitForUpdate(
+    (client) => client.title === 'After' && /color:\s*blue/.test(String(client.css)),
+  )
+
+  await writeFile(icon, nextIcon)
+  await waitForUpdate((client) => String(client.css).includes(nextIcon.toString('base64')))
 })
 
 test('Vite dev denies direct and raw requests for private login and history sources', async (t) => {
@@ -166,7 +182,7 @@ test('Vite dev denies direct and raw requests for private login and history sour
   }
 })
 
-test('Client bundle requests only host platform modules and inlines its stylesheet', async (t) => {
+test('Client bundle requests only host platform modules and inlines its stylesheet and game icons', async (t) => {
   const output = await mkdtemp(join(tmpdir(), 'gacha-client-'))
   t.after(() => rm(output, { recursive: true, force: true }))
   await build({
@@ -196,6 +212,10 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   assert.match(code, /--dsw-alias-bg-base/)
   assert.match(code, /\.gh-panel\s*\{/)
   assert.match(code, /--text-base-fontSize:\s*13px/)
+  for (const game of games) {
+    const icon = await readFile(join(repositoryRoot, 'assets/game-icons', `${game}.webp`))
+    assert.ok(code.includes(`data:image/webp;base64,${icon.toString('base64')}`), game)
+  }
   // The Radix dialog must expose the host's foreground modal marker.
   assert.match(code, /aria-modal/)
 })

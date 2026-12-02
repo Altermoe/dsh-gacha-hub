@@ -1,0 +1,7 @@
+.gh-scope .gh-nav-page[data-game='genshin'] > .gh-nav-icon {
+  background-image: url('../../../assets/game-icons/genshin.webp');
+}
+
+.gh-scope .gh-nav-page[data-game='star-rail'] > .gh-nav-icon {
+  background-image: url('../../../assets/game-icons/star-rail.webp');
+}

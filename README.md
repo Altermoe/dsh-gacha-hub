@@ -52,6 +52,7 @@ pnpm run check
 ├── .github/workflows/     # 持续集成
 ├── .husky/                # 提交前检查与提交信息校验
 ├── .vscode/               # 推荐的编辑器设置
+├── assets/game-icons/     # 游戏图标和归属声明
 ├── docs/                  # 架构和提交规范
 ├── locale/                # 插件元数据和面板的中英文文案
 ├── scripts/               # 本地开发辅助脚本
@@ -204,4 +205,4 @@ chore(build): update toolchain
 
 ## 许可证
 
-[MIT](LICENSE)
+项目代码采用 [MIT](LICENSE) 许可。游戏图标的权利归米哈游所有，来源见[游戏图标资源说明](assets/game-icons/README.md)。

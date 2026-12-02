@@ -74,13 +74,18 @@ export default defineConfig({
     'gh-panel':
       'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-base text-ink @container',
     'gh-body':
-      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] @[600px]:grid-cols-[128px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)_auto]',
+      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] @[600px]:grid-cols-[144px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)_auto]',
     'gh-nav':
-      'flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-navigation p-1.5 scrollbar-none @[600px]:w-[128px] @[600px]:flex-col @[600px]:overflow-visible @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
+      'flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-line bg-navigation p-1.5 scrollbar-none @[600px]:flex-col @[600px]:gap-1.5 @[600px]:overflow-x-hidden @[600px]:overflow-y-auto @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
     'gh-nav-footer':
       'flex justify-end border-t border-line bg-navigation p-1.5 @[600px]:col-start-1 @[600px]:row-start-2 @[600px]:border-t-0 @[600px]:border-r @[600px]:p-2',
     'gh-nav-item':
-      'inline-flex h-7 shrink-0 select-none items-center gap-1.5 rounded-md px-2.5 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink aria-pressed:bg-tint/10 aria-pressed:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full @[600px]:justify-start',
+      'inline-flex shrink-0 select-none items-center whitespace-nowrap rounded-lg text-soft transition-colors @hover:bg-hover @hover:text-ink aria-[current=page]:bg-tint/10 aria-[current=page]:text-ink aria-pressed:bg-tint/10 aria-pressed:text-ink active:bg-active focus-visible:outline-2 focus-visible:outline-offset-2 @[600px]:w-full',
+    'gh-nav-page':
+      'h-12 gap-1.5 px-2 text-sm font-semibold @[600px]:h-[52px] @[600px]:gap-2 @[600px]:px-2.5 @[600px]:text-base',
+    'gh-nav-log': 'h-10 gap-2 px-2.5 text-sm font-medium',
+    'gh-nav-icon':
+      'grid size-8 shrink-0 place-items-center rounded-md bg-tint/10 bg-cover bg-center text-tint',
     'gh-main':
       'flex min-h-0 min-w-0 flex-col bg-canvas @container @[600px]:col-start-2 @[600px]:row-start-1 @[600px]:row-span-2',
     'gh-header':

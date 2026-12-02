@@ -296,14 +296,10 @@ export function Panel({
               title={pageName(t, option)}
               aria-current={!showDiagnostics && page === option ? 'page' : undefined}
               onClick={() => navigate({ page: option, account: undefined })}
-              className="gh-nav-item"
+              className="gh-nav-item gh-nav-page"
             >
-              <span className="grid size-3.5 shrink-0 place-items-center" aria-hidden="true">
-                {option === 'overview' ? (
-                  <OverviewIcon className="size-3.5" />
-                ) : (
-                  <span className="gh-dot" />
-                )}
+              <span className="gh-nav-icon" aria-hidden="true">
+                {option === 'overview' && <OverviewIcon className="size-5" />}
               </span>
               {navName(t, option)}
             </button>
@@ -531,11 +527,11 @@ export function Panel({
         <div className="gh-nav-footer">
           <button
             type="button"
-            className="gh-nav-item"
+            className="gh-nav-item gh-nav-log"
             aria-pressed={showDiagnostics}
             onClick={() => setShowDiagnostics((before) => !before)}
           >
-            <LogIcon className="size-3.5 shrink-0" />
+            <LogIcon className="size-4 shrink-0" />
             {t('logs.title')}
           </button>
         </div>

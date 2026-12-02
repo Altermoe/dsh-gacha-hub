@@ -111,6 +111,7 @@ function linkedClient() {
           source.startsWith('src/client/') ||
           source === 'src/preferences.ts' ||
           source === 'uno.config.ts' ||
+          source.startsWith('assets/game-icons/') ||
           source.startsWith('locale/')
         ) {
           void schedule()

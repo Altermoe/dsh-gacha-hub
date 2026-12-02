@@ -8,6 +8,8 @@ import { AccountLogin } from '../src/client/AccountLogin.js'
 import { AccountManager } from '../src/client/AccountManager.js'
 import {
   dictionaries,
+  navName,
+  pageName,
   playerFromOption,
   playerName,
   playerOptions,
@@ -20,7 +22,7 @@ import { Panel } from '../src/client/Panel.js'
 import { RefreshActivity, RefreshForm } from '../src/client/RefreshPanel.js'
 import { getPlayerScope } from '../src/client/view.js'
 import type { DiagnosticEntry } from '../src/diagnostics.js'
-import { games } from '../src/preferences.js'
+import { games, pages } from '../src/preferences.js'
 
 const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/server') as {
   renderToStaticMarkup: (element: ReactElement) => string
@@ -143,6 +145,27 @@ test('both online refresh dialogs are accessible from the toolbar once the archi
     }
 
     assert.ok(buttons.every((button) => !/aria-label="(?:Sync|同步)(?:"| ·)/.test(button)))
+  }
+})
+
+test('page navigation shows decorative icons alongside localized page labels', () => {
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label) => dictionary[label]
+    const markup = renderToStaticMarkup(createElement(Panel, { t, config: undefined, call }))
+    const navigation = markup.match(/<nav\b[^>]*>(.*?)<\/nav>/)?.[1]
+    assert.ok(navigation)
+    const buttons = [...navigation.matchAll(/<button\b[^>]*>.*?<\/button>/g)].map(
+      ([button]) => button,
+    )
+    assert.equal(buttons.length, pages.length)
+    for (const [index, page] of pages.entries()) {
+      const button = buttons[index]
+      assert.ok(button)
+      assert.ok(button.includes(`data-game="${page}"`))
+      assert.ok(button.includes(`title="${pageName(t, page)}"`))
+      assert.ok(button.includes(`<span class="gh-nav-icon" aria-hidden="true">`))
+      assert.ok(button.endsWith(`${navName(t, page)}</button>`))
+    }
   }
 })
 
