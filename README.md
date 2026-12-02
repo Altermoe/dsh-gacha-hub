@@ -168,9 +168,12 @@ Host 通过私有适配器为选定的原神或崩铁国服角色获取临时抽
 ```bash
 git-crypt unlock /absolute/path/to/temporary-key
 pnpm run build
+pnpm run typecheck:login-private
 pnpm run test:login-private
 git-crypt status -e
 ```
+
+`pnpm run typecheck:login-private` 使用 TypeScript 严格模式检查已解锁的私有 `.mjs` 实现和测试中的 JSDoc 类型。
 
 维护者可在已解锁的克隆中用 `git-crypt export-key` 将密钥导出到仓库外的权限受限临时文件，再放入团队
 指定的密钥管理器。普通 GitHub Actions 检查直接验证 Git blob 的加密格式。需要测试私有适配器时，可让

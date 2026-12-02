@@ -41,6 +41,7 @@
     "clean": "node --eval \"fs.rmSync('lib', { recursive: true, force: true })\"",
     "dev": "node scripts/dev.mjs",
     "typecheck": "tsc --noEmit",
+    "typecheck:login-private": "tsc --project tsconfig.login-private.json",
     "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "test:login-private": "node --import tsx --test \"login/private/*.test.mjs\" \"login/private/*.test.ts\"",
     "test:coverage": "node --import tsx --test --experimental-test-coverage \"tests/**/*.test.ts\"",

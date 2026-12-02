@@ -41,7 +41,7 @@ export interface LoginProvider {
   ): Promise<ClientHistoryAccess>
 }
 
-type ProviderError = Extract<
+export type ProviderError = Extract<
   ErrorCode,
   | 'login-failed'
   | 'login-expired'
