@@ -38,7 +38,7 @@
 - Cordis 资源通过 `ctx.effect()`、`ctx.on()` 等生命周期 API 注册，确保卸载可清理。
 - 新增可选服务时使用声明式注入；不要假设所有 profile 都安装了某个服务。
 - 不新增自定义 Session 事件类型；需要持久化时先确认当前 DSH 的存储 API。
-- UI 必须作为 DSH Client slot 中的组件实现，使用 Host 主题 token；不要引入 iframe 或直接操作 Host
+- UI 必须作为 DSH Client slot 中的组件实现，使用插件自有的 `--gh-*` 主题 token 对齐 DSH 视觉；不要引入 iframe 或直接操作 Host
   DOM。样式采用 UnoCSS 工具类与 Radix 原语（见 `docs/ARCHITECTURE.md` 的界面技术方案），不要
   import Harness Client 包。
 - 用户可见文案同步维护 `locale/en.json` 与 `locale/zh.json`。

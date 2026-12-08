@@ -78,7 +78,7 @@ function PreferencesForm({ t, form }: { t: Translate; form: ConfigForm }) {
 
   return (
     <form
-      className="gh-scope grid max-w-[360px] gap-3 rounded-lg border-[0.5px] border-line-strong bg-surface p-4"
+      className="gh-scope gh-card grid max-w-[360px] gap-3 p-4"
       onSubmit={(event) => {
         event.preventDefault()
         void save()

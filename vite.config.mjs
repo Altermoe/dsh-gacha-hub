@@ -27,6 +27,9 @@ const quietDirectives = () => ({
 })
 const clientBuild = {
   target: 'es2024',
+  // Keep light-dark() native. The host supplies color-scheme outside this bundle,
+  // so the minifier cannot generate a working local fallback for that property.
+  cssTarget: ['chrome123', 'firefox120', 'safari17.5'],
   outDir: dirname(clientExport),
   emptyOutDir: false,
   sourcemap: true,

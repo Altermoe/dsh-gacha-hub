@@ -7,7 +7,7 @@ Gacha Hub 是一个独立的 DSH Host 插件 bundle。`cordis.patch.yml` 将插�
 Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.pane.tab` 内容和插件管理器的配置页。
 配置页使用 DSH 提供的写入接口。Host 通过 DSH 的 `connection.rpc` 提供 `/gacha-hub` 通道，
 仅接受 owner 请求。档案由 `ctx.storageDomain` 的 `gacha_hub` 域负责，Client 读取档案并呈现统计。
-导航和主内容区使用不同的宿主主题背景。主内容区顶部提供账号选择、增量刷新、全量刷新、导入、导出和账号管理。
+导航和主内容区使用插件主题的分层背景。主内容区顶部提供账号选择、增量刷新、全量刷新、导入、导出和账号管理。
 游戏页的账号选择器显示米游社头像、别名和完整 UID。总览显示用户筛选器，右侧按钮打开用户管理。导入、导出和两个管理面板通过 Radix Dialog 打开，
 焦点陷阱、Esc 关闭与遮罩行为对齐 DSH。
 
@@ -122,9 +122,9 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 - 以当前安装版本的运行时检查和源码为准，确认 Context、Service、Event 和 Client Slot API。
 - 所有注册归属于插件 Context，卸载时必须释放。
 - 会话事实以 DSH Session 日志为准；插件缓存应可重建。
-- 需要 UI 时，新增 Client 入口、声明 `dsh.client`，通过 Slot 注册组件，并复用 Host 主题 token。
+- 需要 UI 时，新增 Client 入口、声明 `dsh.client`，通过 Slot 注册组件，并复用插件的主题与控件。
 - 不 import 任何 Harness Client 包。控件用 Radix 原语自行组合，行为（对话框焦点与 Escape、
-  下拉菜单键盘操作、复选框语义）与宿主一致，样式只引用 `--dsw-*` token。
+  下拉菜单键盘操作、复选框语义）与宿主一致。
 - 需要配置时，导出 Cordis `Config` schema，并在 `cordis.patch.yml` 仅声明安全默认值。
 - 需要持久化时，先选定当前 DSH 支持的存储服务；不要直接写用户 profile 或创造不可重放的 Session 事件。
 
@@ -133,13 +133,15 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
 2026-11-25 起，面板视觉采用「UnoCSS 工具类 + Radix 原语」的扁平圆角方案，替代原先 987 行的
 手写 `panel.css`。目标是让插件在 DSH 内看起来像宿主的一部分，同时不依赖宿主 Client 包的内部实现。
 
-- **工具类**：`uno.config.ts` 使用 `preset-wind4`。颜色、圆角、字号都映射到 `--dsw-*` 主题
-  token（例如 `canvas` → `--dsw-alias-bg-base`、`tint` → 按游戏绑定的状态色），所以浅色/深色
-  主题由宿主切换，插件不维护第二套配色。组件级样式集中在 `gh-*` shortcuts，JSX 只引用语义类名。
+- **主题**：`src/client/styles/theme.css` 在每个 `.gh-scope` 上定义插件自有的 `--gh-*` token。
+  DSH 在文档根设置标准 `color-scheme`，插件用 CSS `light-dark()` 读取当前模式。主操作和导航、筛选的选中态共用
+  DSH 的中性主色（浅色 `#0f1115`，深色 `#f9fafb`）。成功、警告、错误使用状态色，图表和图例单独按游戏区分灰阶。
+- **工具类**：`uno.config.ts` 用 `preset-wind4` 将语义工具类映射到上述 token，并以 `gh-*` shortcuts 组合控件样式。
+  控件到面板按用途选用 4、8、12、16、20、28px 圆角。支持 `corner-shape` 的浏览器使用 DSH 的平滑曲线，头像与圆点保留正圆。
 - **原语**：对话框、下拉菜单、单选列表、复选框和 tooltip 来自 Radix UI。插件不 import
   `@deepseek-ai/dsh-client-ui-primitives` 等 Harness Client 包，避免宿主内部改动直接击穿面板。
-- **CSS 边界**：`src/client/styles/base.css` 只包含作用域在 `.gh-scope` 内的浏览器默认样式归一化、
-  按游戏绑定的 `--gh-tint` 变量、number 输入的浏览器控件样式与 Radix 的进出场动画。UnoCSS 在
+- **CSS 边界**：面板、配置页和挂到 body 的 Radix 浮层各自带有 `.gh-scope`。`src/client/styles/base.css`
+  管理作用域内的浏览器默认样式、焦点环与浮层动画。UnoCSS 在
   `:root/:host` 上生成的主题变量会在注入前改绑到 `.gh-scope`，避免 `--spacing`、`--text-*-fontSize`
   这类通用变量泄漏给宿主或其他插件。样式在 `apply()` 中注入一次，插件卸载时移除；不放宽全局
   reset，也不改宿主 DOM。

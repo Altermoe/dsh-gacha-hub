@@ -226,7 +226,7 @@ function ImportPreview({
         <fieldset className="gh-transfer-list" disabled={busy !== undefined}>
           <legend className="sr-only">{t('account')}</legend>
           {preview.rows.map(({ uid, account, added, duplicates, invalid, canImport }) => (
-            <div key={uid} className="grid gap-1.5 rounded-md border border-line p-2.5">
+            <div key={uid} className="grid gap-1.5 rounded-lg border border-line p-2.5">
               <label className="flex cursor-pointer items-start gap-2.5">
                 <Checkbox
                   className="mt-0.5"

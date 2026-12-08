@@ -3,14 +3,11 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { createGenerator } from 'unocss'
 import { scopeThemeVariables } from '../src/client/styles/scope.js'
 import config from '../uno.config.js'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const themeTokens = /^var\(--(?:dsw|dsh|ds|gh)-/
-// Radix publishes its own runtime variables (e.g. the select trigger width).
-const customProperties = /var\((--[a-z0-9-]+)/gi
-const allowedProperty = /^--(?:dsw|dsh|ds|gh|radix)-/
 
 async function sourceFiles(dir: string): Promise<string[]> {
   const files: string[] = []
@@ -22,13 +19,19 @@ async function sourceFiles(dir: string): Promise<string[]> {
   return files
 }
 
-test('design tokens map onto host theme variables', () => {
+test('colors, radii and shadows resolve from the theme on each plugin surface', async () => {
   const theme = config.theme ?? {}
-  for (const [name, value] of Object.entries(theme.colors ?? {})) {
-    assert.match(String(value), themeTokens, `color ${name}`)
+  const sheet = await readFile(join(root, 'src/client/styles/theme.css'), 'utf8')
+  const definitions = new Set<string>()
+  for (const [block] of sheet.matchAll(/\.gh-scope\s*\{[^{}]*\}/g)) {
+    for (const [name] of block.matchAll(/--gh-[\w-]+(?=\s*:)/g)) definitions.add(name)
   }
-  for (const [name, value] of Object.entries(theme.radius ?? {})) {
-    assert.match(String(value), /^var\(--dsw-radius-/, `radius ${name}`)
+  for (const tokens of [theme.colors, theme.radius, theme.shadow]) {
+    assert.ok(tokens && Object.keys(tokens).length > 0)
+    for (const [name, value] of Object.entries(tokens)) {
+      const property = /^var\((--gh-[\w-]+)\)$/.exec(String(value))?.[1]
+      assert.ok(property && definitions.has(property), `${name} has no scoped token for ${value}`)
+    }
   }
   for (const [name, steps] of Object.entries(theme.text ?? {})) {
     const text = steps as { fontSize?: string; lineHeight?: string }
@@ -38,12 +41,34 @@ test('design tokens map onto host theme variables', () => {
   assert.ok(Object.keys(config.shortcuts ?? {}).every((name) => name.startsWith('gh-')))
 })
 
-test('design-system sources reference only host and plugin variables', async () => {
-  for (const path of [join(root, 'uno.config.ts'), join(root, 'src/client/styles/base.css')]) {
+test('client styles depend only on plugin tokens and Radix runtime geometry', async () => {
+  const paths = [join(root, 'uno.config.ts'), ...(await sourceFiles(join(root, 'src/client')))]
+  for (const path of paths) {
     const source = await readFile(path, 'utf8')
-    for (const match of source.matchAll(customProperties)) {
-      assert.match(match[1] ?? '', allowedProperty, `${path}: ${match[1]}`)
+    for (const [, property] of source.matchAll(/var\(\s*(--[\w-]+)/g)) {
+      assert.match(property ?? '', /^--(?:gh|radix)-/, `${path}: ${property}`)
     }
+  }
+})
+
+test('selected navigation and filters use the same fill and foreground as primary buttons', async () => {
+  const uno = await createGenerator(config)
+  const { css } = await uno.generate(new Set(['gh-btn-primary', 'gh-nav-item', 'gh-chip']), {
+    preflights: false,
+    minify: true,
+  })
+  const rules = Array.from(css.replaceAll('"', '').matchAll(/([^{}]+)\{([^{}]*)\}/g))
+  for (const selector of [
+    '.gh-btn-primary',
+    '.gh-nav-item[aria-current=page]',
+    '.gh-chip[aria-pressed=true]',
+  ]) {
+    const rule = rules.find(([, selectors]) =>
+      selectors?.trim().split(/,\s*/).includes(selector),
+    )?.[2]
+    assert.ok(rule, `Missing ${selector}`)
+    assert.match(rule, /background-color:[^;]*var\(--gh-primary\)/, selector)
+    assert.match(rule, /(?:^|;)color:[^;]*var\(--gh-primary-ink\)/, selector)
   }
 })
 

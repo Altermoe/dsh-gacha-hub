@@ -1,29 +1,9 @@
-/*
- * Scoped browser-default normalize for Gacha Hub surfaces.
- *
- * The panel cannot inherit the host's component CSS, and a global reset would
- * leak into DSH itself, so everything here is scoped to `.gh-scope`: the panel
- * root and each body-portaled Radix layer repeat that class. Utilities carry
- * all component styling; this sheet only removes UA defaults and adds the
- * short enter/exit animations Radix relies on for its `data-state` attributes.
- */
+/* Shared defaults for plugin surfaces, including the Radix portals mounted on body. */
 
 .gh-scope {
-  --gh-tint: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-label-primary);
+  color: var(--gh-ink);
   font-size: 13px;
-  line-height: 1.5;
-}
-
-/* Per-game accent: all descendants read the same inherited `--gh-tint`. */
-.gh-scope [data-game='genshin'],
-.gh-scope[data-game='genshin'] {
-  --gh-tint: var(--dsw-alias-state-success-primary);
-}
-
-.gh-scope [data-game='star-rail'],
-.gh-scope[data-game='star-rail'] {
-  --gh-tint: var(--dsw-alias-state-business-primary);
+  line-height: 20px;
 }
 
 .gh-scope,
@@ -31,6 +11,8 @@
 .gh-scope *::before,
 .gh-scope *::after {
   box-sizing: border-box;
+  border: 0 solid;
+  corner-shape: var(--gh-corner-shape);
 }
 
 .gh-scope :where(h1, h2, h3, h4, h5, p, dl, dt, dd, ul, ol, figure, fieldset, legend) {
@@ -44,7 +26,6 @@
 
 .gh-scope :where(fieldset) {
   min-inline-size: 0;
-  border: 0;
 }
 
 .gh-scope :where(button, input, select, textarea) {
@@ -55,7 +36,6 @@
 
 .gh-scope :where(button) {
   padding: 0;
-  border: 0;
   background: none;
   cursor: pointer;
 }
@@ -72,6 +52,11 @@
 .gh-scope :where(a) {
   color: inherit;
   text-decoration: none;
+}
+
+.gh-scope :where(button, input, select, textarea, a[href]):focus-visible {
+  outline: 2px solid var(--gh-focus);
+  outline-offset: 2px;
 }
 
 .gh-scope :where([hidden]) {
@@ -105,19 +90,19 @@
 /* ---------- Radix presence animations ---------- */
 
 .gh-overlay[data-state='open'] {
-  animation: gh-fade-in 160ms var(--ds-ease-in-out);
+  animation: gh-fade-in 160ms var(--gh-ease);
 }
 
 .gh-dialog[data-state='open'] {
-  animation: gh-enter 180ms var(--ds-ease-in-out);
+  animation: gh-enter 180ms var(--gh-ease);
 }
 
-.gh-popover[data-state='open'] {
-  animation: gh-pop-in 120ms var(--ds-ease-in-out);
+:is(.gh-menu, .gh-select-content)[data-state='open'] {
+  animation: gh-pop-in 120ms var(--gh-ease);
 }
 
-.gh-popover[data-state='closed'] {
-  animation: gh-pop-out 100ms var(--ds-ease-in-out);
+:is(.gh-menu, .gh-select-content)[data-state='closed'] {
+  animation: gh-pop-out 100ms var(--gh-ease);
 }
 
 @keyframes gh-fade-in {
@@ -150,7 +135,8 @@
 @media (prefers-reduced-motion: reduce) {
   .gh-overlay,
   .gh-dialog,
-  .gh-popover {
+  .gh-menu,
+  .gh-select-content {
     animation: none !important;
   }
 }

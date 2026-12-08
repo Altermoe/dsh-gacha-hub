@@ -486,7 +486,6 @@ export function Panel({
                             aria-pressed={selectedGames.includes(game)}
                             onClick={() => toggleGame(game)}
                           >
-                            <span className="gh-dot" aria-hidden="true" />
                             {pageName(t, game)}
                           </button>
                         ))}
@@ -497,9 +496,9 @@ export function Panel({
                     <section className="gh-empty" data-game={page}>
                       <span className="gh-empty-icon" aria-hidden="true">
                         {overview ? (
-                          <OverviewIcon className="size-5" />
+                          <OverviewIcon className="size-7" />
                         ) : (
-                          <span className="size-2 rounded-full bg-tint" />
+                          <LogIcon className="size-7" />
                         )}
                       </span>
                       <h2 className="gh-empty-title">{t(`empty.${page}`)}</h2>

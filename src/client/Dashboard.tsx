@@ -34,7 +34,7 @@ function Bars({ rows }: { rows: readonly { label: string; count: number; game: G
   return (
     <ul className="gh-bars">
       {rows.map(({ label, count, game }) => (
-        <li key={label} data-game={game}>
+        <li key={label} data-series={game}>
           <div className="gh-bar-head">
             <span className="truncate">{label}</span>
             <strong className="font-semibold tabular-nums">{formatCount(count)}</strong>
@@ -89,8 +89,8 @@ export function Overview({
                   {counts.map(({ game, count }) => (
                     <span
                       key={game}
-                      data-game={game}
-                      className="bg-tint"
+                      data-series={game}
+                      className="bg-chart"
                       style={{ height: `${(count / monthMax) * 100}%` }}
                     />
                   ))}
@@ -109,8 +109,8 @@ export function Overview({
           {totals.length > 1 && (
             <ul className="gh-legend">
               {totals.map(({ game }) => (
-                <li key={game} data-game={game} className="gh-legend-item">
-                  <span className="gh-dot" aria-hidden="true" />
+                <li key={game} data-series={game} className="gh-legend-item">
+                  <span className="gh-dot text-chart" aria-hidden="true" />
                   {pageName(t, game)}
                 </li>
               ))}
@@ -122,9 +122,9 @@ export function Overview({
         <p className="gh-muted">{t('resources.caption')}</p>
         <dl className="grid gap-2">
           {totals.map(({ game, count }) => (
-            <div key={game} data-game={game} className="gh-resource-row">
+            <div key={game} data-series={game} className="gh-resource-row">
               <dt className="inline-flex items-center gap-1.5">
-                <span className="gh-dot" aria-hidden="true" />
+                <span className="gh-dot text-chart" aria-hidden="true" />
                 {pageName(t, game)}
               </dt>
               <dd>

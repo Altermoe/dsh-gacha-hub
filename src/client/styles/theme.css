@@ -1,0 +1,45 @@
+/* DSH sets the document's color-scheme. Slot and portal roots inherit it,
+   so these plugin-owned pairs also follow a manual theme change. */
+.gh-scope {
+  --gh-canvas: light-dark(#fff, #151517);
+  --gh-navigation: light-dark(#f5f6f7, #353638);
+  --gh-surface: light-dark(#fff, #232324);
+  --gh-raised: light-dark(#fff, #2c2c2e);
+  --gh-control: light-dark(#f5f6f7, #353638);
+  --gh-ink: light-dark(#0f1115, #f9fafb);
+  --gh-soft: light-dark(#61666b, #cfd3d6);
+  --gh-faint: light-dark(#6c7178, #adb2b8);
+  --gh-line: light-dark(rgb(0 0 0 / 10%), rgb(255 255 255 / 12%));
+  --gh-line-strong: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 20%));
+  --gh-hover: light-dark(rgb(38 49 72 / 6%), rgb(255 255 255 / 8%));
+  --gh-active: light-dark(rgb(38 49 72 / 10%), rgb(255 255 255 / 14%));
+
+  --gh-primary: var(--gh-ink);
+  --gh-primary-hover: light-dark(#43454a, #ebeef2);
+  --gh-primary-active: light-dark(#353638, #cfd3d6);
+  --gh-primary-ink: light-dark(#fff, #0f1115);
+  --gh-focus: var(--gh-primary);
+  --gh-success: light-dark(#137842, #4ed17e);
+  --gh-warn: light-dark(#a35c09, #f7ad31);
+  --gh-danger: light-dark(#c22626, #ff8383);
+  --gh-mask: light-dark(rgb(0 0 0 / 24%), rgb(0 0 0 / 50%));
+  --gh-tooltip-bg: light-dark(#2c2c2e, #43454a);
+  --gh-tooltip-ink: #fff;
+  --gh-chart: var(--gh-primary);
+  --gh-chart-secondary: #81858c;
+
+  --gh-radius-xs: 4px;
+  --gh-radius-sm: 8px;
+  --gh-radius-md: 12px;
+  --gh-radius-lg: 16px;
+  --gh-radius-xl: 20px;
+  --gh-radius-panel: 28px;
+  --gh-corner-shape: superellipse(1.5);
+  --gh-shadow-prominent:
+    0 0 0 0.5px var(--gh-line-strong), 0 3px 8px rgb(0 0 0 / 4%), 0 0 20px rgb(0 0 0 / 5%);
+  --gh-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.gh-scope [data-series='star-rail'] {
+  --gh-chart: var(--gh-chart-secondary);
+}

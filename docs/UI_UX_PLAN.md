@@ -7,7 +7,7 @@
 ## 开发顺序
 
 - [ ] **1. 核验 DSH 接入方式，验证交互原型。**
-      对照实际可用的 DSH 版本与 `engines.dsh`，从对应源码或运行时确认 Client 入口、内容与操作菜单可用的 Slot、Host 主题 token、生命周期和存储 API。
+      对照实际可用的 DSH 版本与 `engines.dsh`，从对应源码或运行时确认 Client 入口、内容与操作菜单可用的 Slot、明暗模式、生命周期和存储 API。
       用合成数据制作总览、游戏详情和双账号导入预览三个原型视图。验收时让试用者分别完成「在总览只看原神」「进入原神主号」「指出文件会写入哪些账号」，并在窄面板重复操作。
 
 - [ ] **2. 实现页面导航、玩家归属与账号管理。**
@@ -60,7 +60,7 @@
 
 另从相同初始数据验证一次只勾选小号 B 的导入。即使预览从主号 A 页打开，确认后也应为 A 有 2 抽、B 有 3 抽。
 阶段 1 用这组样例走查原型，阶段 3 起把数值断言加入 Node.js 内置测试，阶段 5 在 DSH Client 中复走操作。
-Client 组件通过 Slot 注册，采用 Host 主题 token；样式使用 UnoCSS（`preset-wind4`）工具类和 Radix 原语，
+Client 组件通过 Slot 注册，使用插件主题 token 对齐 DSH 的配色与圆角。样式使用 UnoCSS（`preset-wind4`）工具类和 Radix 原语，
 组件级样式集中在 `uno.config.ts` 的 shortcuts，不 import Harness Client 包。用户可见文案同步写入
 `locale/zh.json` 和 `locale/en.json`。在开发用 Host 验证键盘操作、窄面板切换，以及组件卸载、重新装载后菜单只出现一次。
 每次行为变更随附测试并运行 `pnpm run check`。引入 Client 入口或运行资源时，核对 `dsh.client`、`exports`、`files` 和 `dsh.bundle.patch`，再用 `pnpm pack --dry-run` 检查发布清单。

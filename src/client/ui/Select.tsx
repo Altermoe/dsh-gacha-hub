@@ -68,7 +68,7 @@ export function Select<T extends string>({
           aria-label={ariaLabel}
           aria-disabled={pending || undefined}
           aria-busy={pending || undefined}
-          className={cn('gh-select-trigger', detailed ? 'h-12 border-solid px-2' : 'h-8 px-2.5')}
+          className={cn('gh-select-trigger', detailed ? 'h-12 rounded-lg px-2' : 'h-8 px-2.5')}
         >
           <span className="min-w-0 flex-1 truncate">
             <SelectPrimitive.Value placeholder={placeholder}>

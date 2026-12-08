@@ -191,7 +191,7 @@ test('Client bundle requests only host platform modules and inlines its styleshe
     logLevel: 'silent',
     // Keep the loader wrapper readable so the external module ids are asserted
     // from the shipped factory contract instead of minified call sites.
-    build: { outDir: output, emptyOutDir: true, minify: false },
+    build: { outDir: output, emptyOutDir: true, minify: false, cssMinify: true },
   })
   const files = (await readdir(output)).sort()
   assert.deepEqual(files, ['client.js', 'client.js.map'])
@@ -207,9 +207,11 @@ test('Client bundle requests only host platform modules and inlines its styleshe
       /GITCRYPT|login\/private\/|createLoginProvider|createOpenHistory/,
     )
   }
-  // Utilities and the scoped normalize sheet are compiled into the bundle;
-  // no separate CSS asset is emitted.
-  assert.match(code, /--dsw-alias-bg-base/)
+  // The standalone theme and its utilities are delivered with the client.
+  assert.match(code, /\.gh-scope\s*\{[^{}]*--gh-[\w-]+\s*:/)
+  // Preserve native color-scheme resolution when the host supplies no theme variables.
+  assert.match(code, /light-dark\(\s*#0f1115\s*,\s*#f9fafb\s*\)/i)
+  assert.doesNotMatch(code, /var\(\s*--(?:dsw|dsh|ds)-/)
   assert.match(code, /\.gh-panel\s*\{/)
   assert.match(code, /--text-base-fontSize:\s*13px/)
   for (const game of games) {

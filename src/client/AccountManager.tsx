@@ -585,7 +585,7 @@ export function AccountCard({
           )}
           <Button
             variant="ghost"
-            className="h-7 max-w-[5.75rem] px-1.5 text-xs whitespace-normal aria-disabled:opacity-50 @[350px]:max-w-none @[350px]:whitespace-nowrap"
+            className="h-7 max-w-[5.75rem] rounded-sm px-1.5 text-xs whitespace-normal aria-disabled:opacity-50 @[350px]:max-w-none @[350px]:whitespace-nowrap"
             disabled={confirming}
             aria-disabled={infoRefresh?.state === 'pending'}
             onClick={() => void refreshInfo()}
