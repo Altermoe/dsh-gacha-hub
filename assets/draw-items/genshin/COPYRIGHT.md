@@ -6,6 +6,12 @@
 角色图标取自资源索引所列的 [Genshin Impact Resources Drive](https://drive.google.com/drive/folders/1UNxQ_tP9ZtuLaWVgoAGiXIGbIBuZjq_L)，
 使用其中的[常规头像](https://drive.google.com/drive/folders/1Af62tBKE1HGDWI0tDzAHD93G7bzTx6pT)
 文件夹，覆盖 [Yatta 图鉴](https://gi.yatta.top/api/v2/en/avatar) 中全部 4/5 星头像条目
-（按物品 ID 去重后共 126 个，包含埃洛伊、旅行者与试炼木偶，不含皮肤外观）。物品 ID 与原始图标名依据
-[UIGF 物品字典](https://api.uigf.org/dict/genshin/en.json)核对。文件按原神物品 ID 命名，
-图片等比缩放至最长边 72 像素并转换为 WebP。
+（按物品 ID 去重后共 126 个，包含埃洛伊、旅行者与试炼木偶，不含皮肤外观）。
+
+武器图标取自 [HoYo.Gacha](https://github.com/lgou2w/HoYo.Gacha) 公开的卡池物品图标服务
+（`https://hoyo-gacha-v1.lgou2w.com`），覆盖其 `GachaMetadata.json` 中全部 252 个原神武器条目，
+包括 1、2 星初级武器与卡池内 3–5 星武器。
+
+两组图标的物品 ID 与原始图标名均依据 [UIGF 物品字典](https://api.uigf.org/dict/genshin/en.json)核对。
+文件按原神物品 ID 命名，图片等比缩放至最长边 72 像素并转换为 WebP；`item-icon-map.json`
+记录每个物品 ID 对应的文件名，供打包和测试核对。
