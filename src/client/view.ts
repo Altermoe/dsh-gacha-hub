@@ -25,12 +25,16 @@ export function getPlayerScope(
 export function getDraws(accounts: readonly Account[]): Draw[] {
   return accounts
     .flatMap((account) => account.records.map((record) => ({ ...record, account })))
-    .sort(
-      (left, right) =>
-        right.time.localeCompare(left.time) ||
-        right.id.length - left.id.length ||
-        right.id.localeCompare(left.id),
-    )
+    .sort(compareNewestDraws)
+}
+
+export function compareNewestDraws(left: DrawRecord, right: DrawRecord): number {
+  // Newly archived timestamps use YYYY-MM-DDTHH:mm:ss.sssZ. Compare legacy lengths as dates.
+  const byTime =
+    left.time.length === 24 && right.time.length === 24
+      ? right.time.localeCompare(left.time)
+      : Date.parse(right.time) - Date.parse(left.time)
+  return byTime || right.id.length - left.id.length || right.id.localeCompare(left.id)
 }
 
 export function getActionGame(page: Page, selectedGames: readonly Game[]): Game | undefined {

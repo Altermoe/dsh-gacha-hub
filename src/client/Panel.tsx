@@ -294,6 +294,25 @@ export function Panel({
       : refreshing && refreshSource === 'client'
         ? t('refresh.clientTitle', { mode: t(actionTitles[action]) })
         : t(actionTitles[action])
+  const emptyDraws =
+    draws.length === 0 ? (
+      <section className="gh-empty" data-game={page}>
+        <span className="gh-empty-icon" aria-hidden="true">
+          {overview ? <OverviewIcon className="size-7" /> : <LogIcon className="size-7" />}
+        </span>
+        <h2 className="gh-empty-title">{t(`empty.${page}`)}</h2>
+        <div className="gh-toolbar justify-center">
+          <Button variant="primary" onClick={(event) => openAction('import', event.currentTarget)}>
+            {t('import.file')}
+          </Button>
+          {filtered && (
+            <Button variant="ghost" onClick={() => setSelectedGames(games)}>
+              {t('empty.reset')}
+            </Button>
+          )}
+        </div>
+      </section>
+    ) : undefined
 
   return (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
@@ -471,68 +490,45 @@ export function Panel({
                     {t('archive.loading')}
                   </p>
                 )
-              ) : (
+              ) : overview ? (
                 <>
-                  {overview && (
-                    <div className="gh-filter-row">
-                      <span className="gh-filter-label">{t('games')}</span>
-                      <div className="gh-filters" role="group" aria-label={t('games')}>
-                        {games.map((game) => (
-                          <button
-                            type="button"
-                            key={game}
-                            className="gh-chip"
-                            data-game={game}
-                            aria-pressed={selectedGames.includes(game)}
-                            onClick={() => toggleGame(game)}
-                          >
-                            {pageName(t, game)}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {draws.length === 0 ? (
-                    <section className="gh-empty" data-game={page}>
-                      <span className="gh-empty-icon" aria-hidden="true">
-                        {overview ? (
-                          <OverviewIcon className="size-7" />
-                        ) : (
-                          <LogIcon className="size-7" />
-                        )}
-                      </span>
-                      <h2 className="gh-empty-title">{t(`empty.${page}`)}</h2>
-                      <div className="gh-toolbar justify-center">
-                        <Button
-                          variant="primary"
-                          onClick={(event) => openAction('import', event.currentTarget)}
+                  <div className="gh-filter-row">
+                    <span className="gh-filter-label">{t('games')}</span>
+                    <div className="gh-filters" role="group" aria-label={t('games')}>
+                      {games.map((game) => (
+                        <button
+                          type="button"
+                          key={game}
+                          className="gh-chip"
+                          data-game={game}
+                          aria-pressed={selectedGames.includes(game)}
+                          onClick={() => toggleGame(game)}
                         >
-                          {t('import.file')}
-                        </Button>
-                        {filtered && (
-                          <Button variant="ghost" onClick={() => setSelectedGames(games)}>
-                            {t('empty.reset')}
-                          </Button>
-                        )}
-                      </div>
-                    </section>
-                  ) : overview ? (
+                          {pageName(t, game)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {emptyDraws ?? (
                     <Overview
                       t={t}
                       draws={draws}
                       selectedGames={scopedGames}
                       accountCount={visible.length}
                     />
-                  ) : (
-                    <GameDetails
-                      t={t}
-                      game={page}
-                      accountCount={visible.length}
-                      draws={draws}
-                      historyLimit={historyLimit}
-                    />
                   )}
                 </>
+              ) : (
+                <GameDetails
+                  key={page}
+                  t={t}
+                  game={page}
+                  accountCount={visible.length}
+                  draws={draws}
+                  historyLimit={historyLimit}
+                  historyKey={currentAccount?.id}
+                  emptyHistory={emptyDraws}
+                />
               )}
             </div>
           </div>

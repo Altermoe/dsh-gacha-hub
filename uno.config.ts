@@ -145,10 +145,18 @@ export default defineConfig({
     'gh-legend': 'mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-2xs text-soft',
     'gh-legend-item': 'inline-flex items-center gap-1.5',
     'gh-resource-row': 'flex items-baseline justify-between gap-2.5 text-sm',
-    'gh-history': 'mt-2 grid divide-y divide-line',
+    'gh-game-tabs': 'flex w-fit max-w-full flex-wrap gap-1 rounded-lg bg-control p-1',
+    'gh-game-tab':
+      'inline-flex h-8 select-none items-center rounded-md px-3 text-sm font-medium text-soft transition-colors @hover:bg-hover @hover:text-ink data-[state=active]:gh-solid',
+    'gh-history-controls':
+      'grid min-w-0 grid-cols-2 gap-2 @[580px]:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]',
+    'gh-history-status': 'flex flex-wrap items-center justify-between gap-1 border-b border-line',
+    'gh-history': 'grid divide-y divide-line',
     'gh-history-row': 'grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 py-2.5',
-    'gh-history-main': 'grid min-w-0 content-start gap-0.5 break-words',
+    'gh-history-main': 'grid min-w-0 content-start gap-0.5 [overflow-wrap:anywhere]',
     'gh-history-side': 'grid content-start justify-items-end gap-1',
+    'gh-history-pagination':
+      'flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2',
     'gh-rarity':
       'inline-flex items-center rounded-full bg-hover px-1.5 py-0.5 text-2xs font-medium text-soft data-[rarity="4"]:bg-accent/15 data-[rarity="4"]:text-ink data-[rarity="5"]:bg-warn/20 data-[rarity="5"]:text-ink',
     'gh-empty': 'grid justify-items-center gap-3 px-4 py-8 text-center',

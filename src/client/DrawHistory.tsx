@@ -1,0 +1,169 @@
+import { useMemo, useState } from 'react'
+import type { Game } from '../preferences.js'
+import { accountLabel, formatCount, poolName, type Label, type Translate } from './copy.js'
+import {
+  filterHistory,
+  historyFilters,
+  missingRank,
+  paginateHistory,
+  type HistoryQuery,
+  type HistorySort,
+} from './history.js'
+import { Button } from './ui/Button.js'
+import { Card } from './ui/Card.js'
+import { Select } from './ui/Select.js'
+import { TextField } from './ui/TextField.js'
+import type { Draw } from './view.js'
+
+const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
+const all = 'all'
+const initialQuery: HistoryQuery = { query: '', pool: undefined, rank: undefined, sort: 'newest' }
+const sortOptions: readonly { value: HistorySort; label: Label }[] = [
+  { value: 'newest', label: 'history.newest' },
+  { value: 'oldest', label: 'history.oldest' },
+  { value: 'rank-high', label: 'history.rankHigh' },
+  { value: 'rank-low', label: 'history.rankLow' },
+]
+
+export function DrawHistory({
+  t,
+  game,
+  draws,
+  pageSize,
+  showAccount,
+}: {
+  t: Translate
+  game: Game
+  draws: readonly Draw[]
+  pageSize: number
+  showAccount: boolean
+}) {
+  const [query, setQuery] = useState(initialQuery)
+  const [requestedPage, setRequestedPage] = useState(1)
+  const { pools, ranks, hasMissingRank } = useMemo(() => historyFilters(draws, game), [draws, game])
+  const records = useMemo(() => filterHistory(draws, game, query), [draws, game, query])
+  const { items, page, pageCount } = paginateHistory(records, requestedPage, pageSize)
+  if (page !== requestedPage) setRequestedPage(page)
+
+  const poolValues = new Set([...pools, ...(query.pool === undefined ? [] : [query.pool])])
+  const rankValues = new Set([
+    ...ranks,
+    ...(hasMissingRank ? [missingRank] : []),
+    ...(query.rank === undefined ? [] : [query.rank]),
+  ])
+  const filtered = Boolean(
+    query.query.trim() || query.pool !== undefined || query.rank !== undefined,
+  )
+  const offset = (page - 1) * pageSize
+
+  function updateQuery(change: Partial<HistoryQuery>) {
+    setQuery((current) => ({ ...current, ...change }))
+    setRequestedPage(1)
+  }
+
+  return (
+    <Card data-game={game}>
+      <div className="gh-history-controls">
+        <TextField
+          className="col-span-2 @[580px]:col-span-1"
+          label={t('history.search')}
+          placeholder={t('history.searchHint')}
+          value={query.query}
+          onChange={(value) => updateQuery({ query: value })}
+          spellCheck={false}
+        />
+        <Select
+          label={t('history.pool')}
+          value={query.pool ?? all}
+          options={[
+            { value: all, label: t('history.allPools') },
+            ...Array.from(poolValues, (pool) => ({ value: pool, label: poolName(t, game, pool) })),
+          ]}
+          onChange={(value) => updateQuery({ pool: value === all ? undefined : value })}
+        />
+        <Select
+          label={t('history.rank')}
+          value={query.rank ?? all}
+          options={[
+            { value: all, label: t('history.allRanks') },
+            ...Array.from(rankValues, (rank) => ({
+              value: rank,
+              label:
+                rank === missingRank ? t('history.unknownRank') : t('rarity', { rarity: rank }),
+            })),
+          ]}
+          onChange={(value) => updateQuery({ rank: value === all ? undefined : value })}
+        />
+        <Select
+          className="col-span-2 @[580px]:col-span-1"
+          label={t('history.sort')}
+          value={query.sort}
+          options={sortOptions.map(({ value, label }) => ({ value, label: t(label) }))}
+          onChange={(sort) => updateQuery({ sort })}
+        />
+      </div>
+      <div className="gh-history-status">
+        <p className="gh-muted" role="status">
+          {items.length === 0
+            ? t('history.noMatches')
+            : t('history.range', {
+                first: formatCount(offset + 1),
+                last: formatCount(offset + items.length),
+                total: formatCount(records.length),
+              })}
+        </p>
+        {filtered && (
+          <Button
+            variant="ghost"
+            onClick={() => updateQuery({ query: '', pool: undefined, rank: undefined })}
+          >
+            {t('history.clear')}
+          </Button>
+        )}
+      </div>
+      {items.length > 0 && (
+        <ol className="gh-history" start={offset + 1}>
+          {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => (
+            <li key={`${account.id}:${id}`} className="gh-history-row">
+              <div className="gh-history-main">
+                <strong className="text-sm font-semibold">
+                  {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
+                </strong>
+                <span className="text-xs text-soft">
+                  {[poolName(t, game, pool), itemType, showAccount && accountLabel(t, account)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+                <div className="flex flex-wrap gap-x-2 text-xs text-soft tabular-nums">
+                  {name && itemId && <span>{t('history.itemId', { itemId })}</span>}
+                  <span>{t('history.recordId', { id })}</span>
+                </div>
+              </div>
+              <div className="gh-history-side">
+                <span className="gh-rarity" data-rarity={rank}>
+                  {rank ? t('rarity', { rarity: rank }) : t('history.unknownRank')}
+                </span>
+                <time className="text-xs text-soft tabular-nums" dateTime={time}>
+                  {timeFormat.format(new Date(time))}
+                </time>
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {pageCount > 1 && (
+        <nav className="gh-history-pagination" aria-label={t('history.pagination')}>
+          <Button disabled={page === 1} onClick={() => setRequestedPage(page - 1)}>
+            {t('history.previous')}
+          </Button>
+          <span className="gh-muted tabular-nums">
+            {t('history.page', { page: formatCount(page), total: formatCount(pageCount) })}
+          </span>
+          <Button disabled={page === pageCount} onClick={() => setRequestedPage(page + 1)}>
+            {t('history.next')}
+          </Button>
+        </nav>
+      )}
+    </Card>
+  )
+}

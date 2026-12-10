@@ -1,11 +1,13 @@
+import * as Tabs from '@radix-ui/react-tabs'
+import { useState, type ReactNode } from 'react'
 import { poolGroup } from '../archive.js'
 import type { Game } from '../preferences.js'
-import { accountLabel, formatCount, pageName, poolName, type Translate } from './copy.js'
+import { formatCount, pageName, poolName, type Translate } from './copy.js'
+import { DrawHistory } from './DrawHistory.js'
 import { Card } from './ui/Card.js'
 import { summarizeOverview, type Draw } from './view.js'
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short' })
-const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'short', timeStyle: 'short' })
 
 interface Metric {
   label: string
@@ -139,21 +141,22 @@ export function Overview({
   )
 }
 
-export function GameDetails({
-  t,
-  game,
-  accountCount,
-  draws,
-  historyLimit,
-}: {
+interface GameDataProps {
   t: Translate
   game: Game
   accountCount: number
   draws: readonly Draw[]
-  historyLimit: number
-}) {
-  const shown = draws.slice(0, historyLimit)
-  const showAccount = new Set(shown.map(({ account }) => account.id)).size > 1
+}
+
+function GameCharts({ t, game, accountCount, draws }: GameDataProps) {
+  if (draws.length === 0) {
+    return (
+      <Card data-game={game}>
+        <p className="gh-muted">{t('charts.empty')}</p>
+      </Card>
+    )
+  }
+
   const pools = new Map<string, number>()
   for (const { pool } of draws) {
     const group = poolGroup(game, pool)
@@ -182,41 +185,51 @@ export function GameDetails({
           }))}
         />
       </Card>
-      <Card title={t('history')} data-game={game}>
-        {draws.length > shown.length && (
-          <p className="gh-muted">
-            {t('history.limited', {
-              shown: formatCount(shown.length),
-              total: formatCount(draws.length),
-            })}
-          </p>
-        )}
-        <ol className="gh-history">
-          {shown.map(({ id, time, name, itemId, pool, rank, account }) => (
-            <li key={`${account.id}:${id}`} className="gh-history-row">
-              <div className="gh-history-main">
-                <strong className="text-sm font-semibold">
-                  {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
-                </strong>
-                <span className="text-xs text-soft">
-                  {poolName(t, game, pool)}
-                  {showAccount && ` · ${accountLabel(t, account)}`}
-                </span>
-              </div>
-              <div className="gh-history-side">
-                {rank && (
-                  <span className="gh-rarity" data-rarity={rank}>
-                    {t('rarity', { rarity: rank })}
-                  </span>
-                )}
-                <time className="text-xs text-soft tabular-nums" dateTime={time}>
-                  {timeFormat.format(new Date(time))}
-                </time>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </Card>
     </>
+  )
+}
+
+export function GameDetails({
+  t,
+  game,
+  accountCount,
+  draws,
+  historyLimit,
+  historyKey,
+  emptyHistory,
+}: GameDataProps & {
+  historyLimit: number
+  historyKey?: string | undefined
+  emptyHistory?: ReactNode
+}) {
+  const [tab, setTab] = useState('history')
+  return (
+    <Tabs.Root className="gh-page" value={tab} onValueChange={setTab}>
+      <Tabs.List className="gh-game-tabs" aria-label={t('game.views')}>
+        <Tabs.Trigger className="gh-game-tab" value="history">
+          {t('history')}
+        </Tabs.Trigger>
+        <Tabs.Trigger className="gh-game-tab" value="charts">
+          {t('charts')}
+        </Tabs.Trigger>
+      </Tabs.List>
+      <Tabs.Content value="history" forceMount hidden={tab !== 'history'}>
+        {draws.length === 0 ? (
+          emptyHistory
+        ) : (
+          <DrawHistory
+            key={historyKey}
+            t={t}
+            game={game}
+            draws={draws}
+            pageSize={historyLimit}
+            showAccount={accountCount > 1}
+          />
+        )}
+      </Tabs.Content>
+      <Tabs.Content className="gh-page" value="charts">
+        <GameCharts t={t} game={game} accountCount={accountCount} draws={draws} />
+      </Tabs.Content>
+    </Tabs.Root>
   )
 }

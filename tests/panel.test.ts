@@ -16,11 +16,12 @@ import {
   playerOptionValue,
   type Translate,
 } from '../src/client/copy.js'
+import { GameDetails } from '../src/client/Dashboard.js'
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshActivity, RefreshForm, RefreshPanel } from '../src/client/RefreshPanel.js'
-import { getPlayerScope } from '../src/client/view.js'
+import { getDraws, getPlayerScope } from '../src/client/view.js'
 import type { DiagnosticEntry } from '../src/diagnostics.js'
 import { games, pages } from '../src/preferences.js'
 
@@ -173,6 +174,68 @@ test('page navigation shows decorative icons alongside localized page labels', (
       assert.ok(button.includes(`<span class="gh-nav-icon" aria-hidden="true">`))
       assert.ok(button.endsWith(`${navName(t, page)}</button>`))
     }
+  }
+})
+
+test('game details default to the localized records tab and render only the first page', () => {
+  const account: Account = {
+    id: 'genshin_100000001',
+    game: 'genshin',
+    uid: '100000001',
+    alias: '',
+    player: '',
+    timezone: 8,
+    records: [
+      {
+        id: '1234567890123456781',
+        pool: '301',
+        itemId: '1001',
+        time: '2026-01-01T00:00:00.000Z',
+        name: 'Older item',
+      },
+      {
+        id: '1234567890123456782',
+        pool: '400',
+        itemId: '1002',
+        time: '2026-01-02T00:00:00.000Z',
+        name: 'Latest item',
+        rank: '5',
+      },
+    ],
+  }
+  const draws = getDraws([account])
+  for (const dictionary of Object.values(dictionaries)) {
+    const t: Translate = (label, params) =>
+      dictionary[label].replace(/\{(\w+)\}/g, (_, key: string) => String(params?.[key] ?? ''))
+    const html = renderToStaticMarkup(
+      createElement(GameDetails, {
+        t,
+        game: account.game,
+        accountCount: 1,
+        draws,
+        historyLimit: 1,
+      }),
+    )
+
+    const tabList = html.match(/<div\b[^>]*role="tablist"[^>]*>/)?.[0]
+    assert.ok(tabList?.includes(`aria-label="${t('game.views')}"`))
+    const tabs = html.match(/<button\b[^>]*role="tab"[^>]*>.*?<\/button>/g) ?? []
+    assert.equal(tabs.length, 2)
+    const [history, charts] = tabs
+    assert.ok(
+      history?.includes('aria-selected="true"') && history.endsWith(`${t('history')}</button>`),
+    )
+    assert.ok(
+      charts?.includes('aria-selected="false"') && charts.endsWith(`${t('charts')}</button>`),
+    )
+    const historyId = history.match(/aria-controls="([^"]+)"/)?.[1]
+    assert.ok(historyId && html.includes(`id="${historyId}"`))
+    assert.ok(html.includes(t('history.search')))
+    assert.ok(html.includes('Latest item'))
+    assert.ok(!html.includes('Older item'))
+    assert.ok(html.includes(t('history.recordId', { id: '1234567890123456782' })))
+    assert.ok(html.includes(t('history.page', { page: 1, total: 2 })))
+    assert.ok(!html.includes(t('pools')))
   }
 })
 
