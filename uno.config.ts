@@ -152,7 +152,8 @@ export default defineConfig({
       'grid min-w-0 grid-cols-2 gap-2 @[580px]:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,1fr))]',
     'gh-history-status': 'flex flex-wrap items-center justify-between gap-1 border-b border-line',
     'gh-history': 'grid divide-y divide-line',
-    'gh-history-row': 'grid grid-cols-[minmax(0,1fr)_auto] gap-2.5 py-2.5',
+    'gh-history-row': 'grid grid-cols-[auto_minmax(0,1fr)_auto] gap-2.5 py-2.5',
+    'gh-history-icon': 'size-9 self-start overflow-hidden rounded-sm bg-control',
     'gh-history-main': 'grid min-w-0 content-start gap-0.5 [overflow-wrap:anywhere]',
     'gh-history-side': 'grid content-start justify-items-end gap-1',
     'gh-history-pagination':

@@ -19,6 +19,7 @@ import {
 import { GameDetails } from '../src/client/Dashboard.js'
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
+import { drawItemIcons } from '../src/client/item-icons.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshActivity, RefreshForm, RefreshPanel } from '../src/client/RefreshPanel.js'
 import { updateOpenPopup } from '../src/client/ui/Popup.js'
@@ -188,7 +189,7 @@ test('page navigation shows decorative icons alongside localized page labels', (
   }
 })
 
-test('game details default to the localized records tab and render only the first page', () => {
+test('game details show the first page of localized records with empty icon slots', () => {
   const account: Account = {
     id: 'genshin_100000001',
     game: 'genshin',
@@ -207,10 +208,17 @@ test('game details default to the localized records tab and render only the firs
       {
         id: '1234567890123456782',
         pool: '400',
-        itemId: '1002',
+        itemId: '999999999999',
         time: '2026-01-02T00:00:00.000Z',
-        name: 'Latest item',
+        name: 'Unmapped item',
         rank: '5',
+      },
+      {
+        id: '1234567890123456783',
+        pool: '400',
+        itemId: '',
+        time: '2026-01-03T00:00:00.000Z',
+        name: 'Item without an ID',
       },
     ],
   }
@@ -224,7 +232,7 @@ test('game details default to the localized records tab and render only the firs
         game: account.game,
         accountCount: 1,
         draws,
-        historyLimit: 1,
+        historyLimit: 2,
       }),
     )
 
@@ -242,11 +250,67 @@ test('game details default to the localized records tab and render only the firs
     const historyId = history.match(/aria-controls="([^"]+)"/)?.[1]
     assert.ok(historyId && html.includes(`id="${historyId}"`))
     assert.ok(html.includes(t('history.search')))
-    assert.ok(html.includes('Latest item'))
+    const rows = html.match(/<li class="gh-history-row">.*?<\/li>/g) ?? []
+    assert.equal(rows.length, 2)
+    for (const row of rows) {
+      assert.ok(
+        row.startsWith(
+          '<li class="gh-history-row"><span class="gh-history-icon" aria-hidden="true"></span>',
+        ),
+      )
+      assert.doesNotMatch(row, /<img\b/)
+    }
+    assert.ok(rows[0]?.includes('Item without an ID'))
+    assert.ok(rows[1]?.includes('Unmapped item'))
     assert.ok(!html.includes('Older item'))
     assert.ok(html.includes(t('history.recordId', { id: '1234567890123456782' })))
     assert.ok(html.includes(t('history.page', { page: 1, total: 2 })))
     assert.ok(!html.includes(t('pools')))
+  }
+})
+
+test('draw history uses the icon for the item ID in its own game', (context) => {
+  const itemId = '999999999999'
+  const uid = '100000001'
+  const t: Translate = (label) => dictionaries.en[label]
+  for (const game of games) {
+    const src = `/fixtures/${game}.webp`
+    context.mock.method(drawItemIcons[game], 'get', (id: string) =>
+      id === itemId ? src : undefined,
+    )
+  }
+  for (const game of games) {
+    const account: Account = {
+      id: accountId(game, uid),
+      game,
+      uid,
+      timezone: 8,
+      alias: '',
+      player: '',
+      records: [
+        {
+          id: '1',
+          pool: game === 'genshin' ? '301' : '11',
+          gachaId: '1',
+          itemId,
+          time: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    }
+    const html = renderToStaticMarkup(
+      createElement(GameDetails, {
+        t,
+        game,
+        accountCount: 1,
+        draws: getDraws([account]),
+        historyLimit: 1,
+      }),
+    )
+    assert.ok(
+      html.includes(
+        `<span class="gh-history-icon" aria-hidden="true"><img src="/fixtures/${game}.webp" alt=""`,
+      ),
+    )
   }
 })
 

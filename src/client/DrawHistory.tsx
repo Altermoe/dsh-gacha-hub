@@ -9,6 +9,7 @@ import {
   type HistoryQuery,
   type HistorySort,
 } from './history.js'
+import { drawItemIcons } from './item-icons.js'
 import { Button } from './ui/Button.js'
 import { Card } from './ui/Card.js'
 import { Select } from './ui/Select.js'
@@ -24,6 +25,24 @@ const sortOptions: readonly { value: HistorySort; label: Label }[] = [
   { value: 'rank-high', label: 'history.rankHigh' },
   { value: 'rank-low', label: 'history.rankLow' },
 ]
+
+function DrawItemIcon({ src }: { src: string | undefined }) {
+  const [failedSrc, setFailedSrc] = useState<string>()
+
+  return (
+    <span className="gh-history-icon" aria-hidden="true">
+      {src && src !== failedSrc && (
+        <img
+          src={src}
+          alt=""
+          className="block size-full object-contain"
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(src)}
+        />
+      )}
+    </span>
+  )
+}
 
 export function DrawHistory({
   t,
@@ -125,6 +144,7 @@ export function DrawHistory({
         <ol className="gh-history" start={offset + 1}>
           {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => (
             <li key={`${account.id}:${id}`} className="gh-history-row">
+              <DrawItemIcon src={drawItemIcons[game].get(itemId)} />
               <div className="gh-history-main">
                 <strong className="text-sm font-semibold">
                   {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
