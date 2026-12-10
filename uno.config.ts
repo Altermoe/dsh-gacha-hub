@@ -57,9 +57,9 @@ export default defineConfig({
   shortcuts: {
     /* ---------- layout ---------- */
     'gh-panel':
-      'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas text-base text-ink @container',
+      'flex h-full w-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-canvas pt-2 text-base text-ink @container',
     'gh-body':
-      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] @[600px]:grid-cols-[144px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)_auto]',
+      'grid min-h-0 min-w-0 flex-1 grid-rows-[auto_minmax(0,1fr)_auto] border-t border-t-solid border-line-strong @[600px]:grid-cols-[144px_minmax(0,1fr)] @[600px]:grid-rows-[minmax(0,1fr)_auto]',
     'gh-nav':
       'flex min-w-0 shrink-0 gap-1 overflow-x-auto border-b border-line bg-navigation p-1.5 scrollbar-none @[600px]:flex-col @[600px]:gap-1.5 @[600px]:overflow-x-hidden @[600px]:overflow-y-auto @[600px]:border-b-0 @[600px]:border-r @[600px]:p-2',
     'gh-nav-footer':
@@ -182,6 +182,7 @@ export default defineConfig({
     'gh-log-json': 'gh-input h-auto resize-y py-2 font-mono text-xs',
 
     /* ---------- portaled menus, selects, dialogs, tooltips ---------- */
+    'gh-popup-backdrop': 'fixed inset-[0] z-[1099] pointer-events-auto',
     'gh-popover': 'z-[1100] rounded-lg bg-raised text-base text-ink shadow-prominent',
     'gh-menu': 'gh-popover max-h-[min(24rem,calc(100dvh-6rem))] min-w-[9rem] overflow-y-auto p-1',
     'gh-menu-item':

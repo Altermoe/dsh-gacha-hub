@@ -51,6 +51,39 @@ test('client styles depend only on plugin tokens and Radix runtime geometry', as
   }
 })
 
+test('the panel has a top gap and a themed separator above the full layout', async () => {
+  const uno = await createGenerator(config)
+  const { css } = await uno.generate(new Set(['gh-panel', 'gh-body']), {
+    preflights: false,
+    minify: true,
+  })
+  const panel = /\.gh-panel\{([^{}]*)\}/.exec(css)?.[1]
+  const body = /\.gh-body\{([^{}]*)\}/.exec(css)?.[1]
+  assert.ok(panel && body)
+  assert.match(panel, /padding-top:[^;]+/)
+  assert.match(body, /border-top-width:1px/)
+  assert.match(body, /border-top-style:solid/)
+  assert.match(body, /border-color:[^;]*var\(--gh-line-strong\)/)
+})
+
+test('the popup backdrop covers the viewport between the dialog and popup', async () => {
+  const uno = await createGenerator(config)
+  const { css } = await uno.generate(new Set(['gh-popup-backdrop', 'gh-dialog', 'gh-popover']), {
+    preflights: false,
+    minify: true,
+  })
+  const backdrop = /\.gh-popup-backdrop\{([^{}]*)\}/.exec(css)?.[1]
+  assert.ok(backdrop)
+  assert.match(backdrop, /(?:^|;)inset:0(?:;|$)/)
+  assert.match(backdrop, /(?:^|;)position:fixed(?:;|$)/)
+  assert.match(backdrop, /(?:^|;)pointer-events:auto(?:;|$)/)
+
+  const zIndex = (selector: string) =>
+    Number(new RegExp(`\\.${selector}\\{[^{}]*z-index:(\\d+)`).exec(css)?.[1])
+  assert.ok(zIndex('gh-dialog') < zIndex('gh-popup-backdrop'))
+  assert.ok(zIndex('gh-popup-backdrop') < zIndex('gh-popover'))
+})
+
 test('selected navigation and filters use the same fill and foreground as primary buttons', async () => {
   const uno = await createGenerator(config)
   const { css } = await uno.generate(new Set(['gh-btn-primary', 'gh-nav-item', 'gh-chip']), {

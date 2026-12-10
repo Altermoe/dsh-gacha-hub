@@ -21,6 +21,7 @@ import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPa
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshActivity, RefreshForm, RefreshPanel } from '../src/client/RefreshPanel.js'
+import { updateOpenPopup } from '../src/client/ui/Popup.js'
 import { getDraws, getPlayerScope } from '../src/client/view.js'
 import type { DiagnosticEntry } from '../src/diagnostics.js'
 import { games, pages } from '../src/preferences.js'
@@ -29,6 +30,16 @@ const { renderToStaticMarkup } = createRequire(import.meta.url)('react-dom/serve
   renderToStaticMarkup: (element: ReactElement) => string
 }
 const call: HubCall = async (endpoint) => assert.fail(`Unexpected RPC: ${endpoint}`)
+
+test('opening a popup replaces the active popup and a stale close preserves its replacement', () => {
+  const options = updateOpenPopup(undefined, 'account', true)
+  assert.equal(options, 'account')
+
+  const menu = updateOpenPopup(options, 'refresh', true)
+  assert.equal(menu, 'refresh')
+  assert.equal(updateOpenPopup(menu, 'account', false), 'refresh')
+  assert.equal(updateOpenPopup(menu, 'refresh', false), undefined)
+})
 
 test('the overview can filter by a user with no accounts or by unassigned accounts', () => {
   const [first, second, unnamed, unassigned] = ['AAA', 'AAA', '', null].map(

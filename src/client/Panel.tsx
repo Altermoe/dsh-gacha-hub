@@ -54,6 +54,7 @@ import { RefreshActivity, refreshErrorLabel, RefreshPanel } from './RefreshPanel
 import { Button, IconButton } from './ui/Button.js'
 import { Dialog } from './ui/Dialog.js'
 import { Menu, MenuItem, MenuLabel, MenuRadioGroup, MenuRadioItem } from './ui/Menu.js'
+import { PopupScope } from './ui/Popup.js'
 import { Tooltip } from './ui/Tooltip.js'
 import { UserManager } from './UserManager.js'
 import { getActionGame, getDraws, getPlayerScope } from './view.js'
@@ -314,7 +315,7 @@ export function Panel({
       </section>
     ) : undefined
 
-  return (
+  const panel = (
     <section className="gh-scope gh-panel" aria-label={t('panelTitle')} data-game={page}>
       <div className="gh-body">
         <nav className="gh-nav" aria-label={t('nav')}>
@@ -684,6 +685,7 @@ export function Panel({
       )}
     </section>
   )
+  return <PopupScope>{panel}</PopupScope>
 }
 
 const refreshButtons = [

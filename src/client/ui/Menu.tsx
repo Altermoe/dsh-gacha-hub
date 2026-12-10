@@ -2,6 +2,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import type { ReactElement, ReactNode } from 'react'
 import { CheckIcon } from '../icons.js'
 import { cn } from './class-names.js'
+import { keepPopupUntilBackdropClick, PopupBackdrop, usePopup } from './Popup.js'
 
 /** Anchored flat menu; `trigger` receives the Radix open-state data attribute. */
 export function Menu({
@@ -17,15 +18,22 @@ export function Menu({
   className?: string
   onCloseAutoFocus?: (event: Event) => void
 }) {
+  const popup = usePopup()
   return (
-    <DropdownMenu.Root>
+    <DropdownMenu.Root {...popup}>
       <DropdownMenu.Trigger asChild>{trigger}</DropdownMenu.Trigger>
+      {popup.open && (
+        <DropdownMenu.Portal>
+          <PopupBackdrop onClose={() => popup.onOpenChange(false)} />
+        </DropdownMenu.Portal>
+      )}
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           align={align}
           sideOffset={6}
           collisionPadding={8}
           className={cn('gh-scope gh-menu', className)}
+          onPointerDownOutside={keepPopupUntilBackdropClick}
           onCloseAutoFocus={onCloseAutoFocus}
         >
           {children}

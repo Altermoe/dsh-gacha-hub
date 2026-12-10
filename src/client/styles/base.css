@@ -83,9 +83,7 @@
   appearance: none;
 }
 
-/* The dialog mounts and unmounts with its React tree (host Modal parity), so it
-   only needs an entrance animation; portaled menus and tooltips stay mounted
-   through Radix Presence and animate both ways. */
+/* Entry-only animations let popups release focus and pointer blocking on close. */
 
 /* ---------- Radix presence animations ---------- */
 
@@ -99,10 +97,6 @@
 
 :is(.gh-menu, .gh-select-content)[data-state='open'] {
   animation: gh-pop-in 120ms var(--gh-ease);
-}
-
-:is(.gh-menu, .gh-select-content)[data-state='closed'] {
-  animation: gh-pop-out 100ms var(--gh-ease);
 }
 
 @keyframes gh-fade-in {
@@ -120,13 +114,6 @@
 
 @keyframes gh-pop-in {
   from {
-    opacity: 0;
-    scale: 0.98;
-  }
-}
-
-@keyframes gh-pop-out {
-  to {
     opacity: 0;
     scale: 0.98;
   }

@@ -1,7 +1,8 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
-import { useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { CheckIcon, ChevronDownIcon } from '../icons.js'
 import { cn } from './class-names.js'
+import { keepPopupUntilBackdropClick, PopupBackdrop, usePopup } from './Popup.js'
 
 export interface SelectOption<T extends string> {
   value: T
@@ -42,7 +43,7 @@ export function Select<T extends string>({
   game?: string
 }) {
   const labelId = useId()
-  const [open, setOpen] = useState(false)
+  const popup = usePopup(!disabled && !pending)
   const selected = options.find((option) => option.value === value)
   return (
     <div className={cn('gh-field', className)}>
@@ -54,10 +55,7 @@ export function Select<T extends string>({
       <SelectPrimitive.Root
         value={selected?.value ?? ''}
         disabled={disabled}
-        open={open && !pending}
-        onOpenChange={(next) => {
-          if (!next || !pending) setOpen(next)
-        }}
+        {...popup}
         onValueChange={(next) => {
           const option = options.find((entry) => entry.value === next)
           if (option && !pending) onChange(option.value)
@@ -77,6 +75,11 @@ export function Select<T extends string>({
           </span>
           <ChevronDownIcon className="size-3.5 shrink-0 text-faint" />
         </SelectPrimitive.Trigger>
+        {popup.open && (
+          <SelectPrimitive.Portal>
+            <PopupBackdrop onClose={() => popup.onOpenChange(false)} />
+          </SelectPrimitive.Portal>
+        )}
         <SelectPrimitive.Portal>
           <SelectPrimitive.Content
             position="popper"
@@ -84,6 +87,7 @@ export function Select<T extends string>({
             collisionPadding={8}
             className={cn('gh-scope gh-select-content', detailed && 'gh-select-content-detailed')}
             data-game={game}
+            onPointerDownOutside={keepPopupUntilBackdropClick}
           >
             <SelectPrimitive.Viewport>
               {options.map((option) => (
