@@ -101,6 +101,10 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     writeFile(icon, firstIcon),
     writeFile(drawIcon, firstDrawIcon),
     copyFile(join(repositoryRoot, 'src/client/item-icons.ts'), join(src, 'item-icons.ts')),
+    copyFile(
+      join(repositoryRoot, 'src/client/draw-item-names.json'),
+      join(src, 'draw-item-names.json'),
+    ),
     writeFile(
       join(src, 'index.tsx'),
       `import { useState } from 'react'

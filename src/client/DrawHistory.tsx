@@ -9,7 +9,7 @@ import {
   type HistoryQuery,
   type HistorySort,
 } from './history.js'
-import { drawItemIcons } from './item-icons.js'
+import { findDrawItemIcon } from './item-icons.js'
 import { Button } from './ui/Button.js'
 import { Card } from './ui/Card.js'
 import { Select } from './ui/Select.js'
@@ -144,7 +144,7 @@ export function DrawHistory({
         <ol className="gh-history" start={offset + 1}>
           {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => (
             <li key={`${account.id}:${id}`} className="gh-history-row">
-              <DrawItemIcon src={drawItemIcons[game].get(itemId)} />
+              <DrawItemIcon src={findDrawItemIcon(game, itemId, name)} />
               <div className="gh-history-main">
                 <strong className="text-sm font-semibold">
                   {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}

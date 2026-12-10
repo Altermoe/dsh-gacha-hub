@@ -49,6 +49,7 @@
     "lint": "oxlint",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
+    "icons:names": "node scripts/sync-draw-item-names.mjs",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "commit": "node scripts/commit.mjs",
     "prepare": "husky",

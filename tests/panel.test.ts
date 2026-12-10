@@ -314,6 +314,47 @@ test('draw history uses the icon for the item ID in its own game', (context) => 
   }
 })
 
+test('draw history falls back to the item name when a record has no item ID', (context) => {
+  const src = '/fixtures/genshin-amber.webp'
+  context.mock.method(drawItemIcons.genshin, 'get', (itemId: string) =>
+    itemId === '10000021' ? src : undefined,
+  )
+  const account: Account = {
+    id: accountId('genshin', '100000001'),
+    game: 'genshin',
+    uid: '100000001',
+    timezone: 8,
+    alias: '',
+    player: '',
+    records: [
+      {
+        id: '1',
+        pool: '301',
+        gachaId: '1',
+        itemId: '',
+        name: '安柏',
+        rank: '4',
+        time: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  }
+  const t: Translate = (label) => dictionaries.en[label]
+  const html = renderToStaticMarkup(
+    createElement(GameDetails, {
+      t,
+      game: account.game,
+      accountCount: 1,
+      draws: getDraws([account]),
+      historyLimit: 1,
+    }),
+  )
+  assert.ok(
+    html.includes(
+      '<span class="gh-history-icon" aria-hidden="true"><img src="/fixtures/genshin-amber.webp" alt=""',
+    ),
+  )
+})
+
 test('the footer offers log navigation from the default overview', () => {
   for (const dictionary of Object.values(dictionaries)) {
     const t: Translate = (label) => dictionary[label]
