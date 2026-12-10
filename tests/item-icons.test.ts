@@ -5,9 +5,19 @@ import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import iconMap from '../assets/draw-items/genshin/item-icon-map.json' with { type: 'json' }
 import drawItemNames from '../src/client/draw-item-names.json' with { type: 'json' }
-import { drawItemIcons, findDrawItemIcon } from '../src/client/item-icons.js'
+import drawItemWeaponTypes from '../src/client/draw-item-weapon-types.json' with { type: 'json' }
+import {
+  drawItemIcons,
+  drawItemTypeIcons,
+  drawItemWeaponType,
+  findDrawItemIcon,
+  resolveDrawItemIcon,
+} from '../src/client/item-icons.js'
 
 const iconDirectory = fileURLToPath(new URL('../assets/draw-items/genshin/', import.meta.url))
+const typeIconDirectory = fileURLToPath(
+  new URL('../assets/draw-items/genshin/types/', import.meta.url),
+)
 // Icons for the Traveler and trial mannequins are not part of the UIGF item dictionary.
 const iconsWithoutNames = new Set(['10000005', '10000007', '10000117', '10000118'])
 
@@ -18,6 +28,18 @@ async function listIcons() {
       files.map(
         async (file) =>
           [file.slice(0, -'.webp'.length), await readFile(join(iconDirectory, file))] as const,
+      ),
+    ),
+  )
+}
+
+async function listTypeIcons() {
+  const files = (await readdir(typeIconDirectory)).filter((file) => file.endsWith('.webp'))
+  return new Map(
+    await Promise.all(
+      files.map(
+        async (file) =>
+          [file.slice(0, -'.webp'.length), await readFile(join(typeIconDirectory, file))] as const,
       ),
     ),
   )
@@ -80,6 +102,42 @@ test('the icon set covers weapons across all rarities', async () => {
   }
 })
 
+test('weapon type fallback icons are complete and valid WebP files', async () => {
+  const icons = await listTypeIcons()
+  assert.deepEqual([...icons.keys()].sort(), ['bow', 'catalyst', 'claymore', 'polearm', 'sword'])
+  for (const [weaponType, bytes] of icons) {
+    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', weaponType)
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', weaponType)
+  }
+  for (const weaponType of Object.values(drawItemWeaponTypes)) {
+    assert.ok(icons.has(weaponType), `Missing fallback icon for ${weaponType}`)
+  }
+})
+
+test('weapon names and item ID prefixes resolve to a weapon type', () => {
+  assert.deepEqual(
+    new Set(Object.values(drawItemWeaponTypes)),
+    new Set(['bow', 'catalyst', 'claymore', 'polearm', 'sword']),
+  )
+  for (const [name, weaponType] of [
+    ['冷刃', 'sword'],
+    ['天空之傲', 'claymore'],
+    ['和璞鸢', 'polearm'],
+    ['阿莫斯之弓', 'bow'],
+    ['祭礼残章', 'catalyst'],
+    ['Favonius Sword', 'sword'],
+  ] as const) {
+    assert.equal(drawItemWeaponTypes[name], weaponType)
+  }
+  assert.equal(drawItemWeaponType('11501'), 'sword')
+  assert.equal(drawItemWeaponType('12501'), 'claymore')
+  assert.equal(drawItemWeaponType('13501'), 'polearm')
+  assert.equal(drawItemWeaponType('14511'), 'catalyst')
+  assert.equal(drawItemWeaponType('15501'), 'bow')
+  assert.equal(drawItemWeaponType('', '冷刃'), 'sword')
+  assert.equal(drawItemWeaponType('', 'unknown weapon'), undefined)
+})
+
 test('draw icons resolve by item ID first and then by localized item name', (context) => {
   context.mock.method(drawItemIcons.genshin, 'get', (itemId: string) =>
     ['10000021', '11401', '11501', '9001'].includes(itemId)
@@ -97,4 +155,32 @@ test('draw icons resolve by item ID first and then by localized item name', (con
   assert.equal(findDrawItemIcon('genshin', '', 'Unknown item'), undefined)
   assert.equal(findDrawItemIcon('genshin', '', undefined), undefined)
   assert.equal(findDrawItemIcon('star-rail', '', '安柏'), undefined)
+})
+
+test('draw icons prefer item-specific icons and then fall back to the weapon type', (context) => {
+  context.mock.method(drawItemIcons.genshin, 'get', (itemId: string) =>
+    itemId === '10000021' ? 'data:image/webp;base64,amber' : undefined,
+  )
+  context.mock.method(drawItemTypeIcons, 'get', (weaponType: string) =>
+    weaponType === 'sword' ? 'data:image/webp;base64,sword' : undefined,
+  )
+
+  assert.deepEqual(resolveDrawItemIcon('genshin', '10000021'), {
+    src: 'data:image/webp;base64,amber',
+    fallback: false,
+  })
+  assert.deepEqual(resolveDrawItemIcon('genshin', '', '安柏'), {
+    src: 'data:image/webp;base64,amber',
+    fallback: false,
+  })
+  assert.deepEqual(resolveDrawItemIcon('genshin', '', '冷刃'), {
+    src: 'data:image/webp;base64,sword',
+    fallback: true,
+  })
+  assert.deepEqual(resolveDrawItemIcon('genshin', '11501'), {
+    src: 'data:image/webp;base64,sword',
+    fallback: true,
+  })
+  assert.equal(resolveDrawItemIcon('genshin', '', 'unknown weapon'), undefined)
+  assert.equal(resolveDrawItemIcon('star-rail', '', '冷刃'), undefined)
 })

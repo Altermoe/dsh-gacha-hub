@@ -13,6 +13,7 @@
   --gh-line-strong: light-dark(rgb(0 0 0 / 16%), rgb(255 255 255 / 20%));
   --gh-hover: light-dark(rgb(38 49 72 / 6%), rgb(255 255 255 / 8%));
   --gh-active: light-dark(rgb(38 49 72 / 10%), rgb(255 255 255 / 14%));
+  --gh-type-icon-bg: light-dark(#3d4249, #4a4f57);
 
   --gh-primary: var(--gh-ink);
   --gh-primary-hover: light-dark(#43454a, #ebeef2);

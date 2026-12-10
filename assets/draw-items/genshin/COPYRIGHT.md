@@ -12,6 +12,11 @@
 （`https://hoyo-gacha-v1.lgou2w.com`），覆盖其 `GachaMetadata.json` 中全部 252 个原神武器条目，
 包括 1、2 星初级武器与卡池内 3–5 星武器。
 
-两组图标的物品 ID 与原始图标名均依据 [UIGF 物品字典](https://api.uigf.org/dict/genshin/en.json)核对。
-文件按原神物品 ID 命名，图片等比缩放至最长边 72 像素并转换为 WebP；`item-icon-map.json`
-记录每个物品 ID 对应的文件名，供打包和测试核对。
+武器类型兜底图标取自资源索引中 [Gacha UI](https://drive.google.com/drive/folders/1w0fZuVL0mxCnnlaPMSdv3FY8XfBDpTZV)
+下的 [Weapon Type Icons](https://drive.google.com/drive/folders/1rOGM9VCb4Cq2TTmHyHX0TAcoYZDHL3Sp) 文件夹
+（`UI_GachaTypeIcon_*.png`），对应单手剑、双手剑、长柄武器、法器与弓五种类型，
+仅在物品没有专属图标时显示。类型图标同样缩放至最长边 72 像素并转换为 WebP。
+
+角色与武器图标的物品 ID 与原始图标名依据 [UIGF 物品字典](https://api.uigf.org/dict/genshin/en.json)核对。
+物品图标按原神物品 ID 命名，图片等比缩放至最长边 72 像素并转换为 WebP；`item-icon-map.json`
+记录每个物品 ID 对应的文件名，供打包和测试核对。类型图标按武器类别命名，同样缩放为 72 像素 WebP。

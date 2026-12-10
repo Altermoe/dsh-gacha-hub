@@ -19,7 +19,7 @@ import {
 import { GameDetails } from '../src/client/Dashboard.js'
 import { DiagnosticEntries, DiagnosticsPanel } from '../src/client/DiagnosticsPanel.js'
 import { GameAccountSelect } from '../src/client/GameAccountSelect.js'
-import { drawItemIcons } from '../src/client/item-icons.js'
+import { drawItemIcons, drawItemTypeIcons } from '../src/client/item-icons.js'
 import { Panel } from '../src/client/Panel.js'
 import { RefreshActivity, RefreshForm, RefreshPanel } from '../src/client/RefreshPanel.js'
 import { updateOpenPopup } from '../src/client/ui/Popup.js'
@@ -351,6 +351,49 @@ test('draw history falls back to the item name when a record has no item ID', (c
   assert.ok(
     html.includes(
       '<span class="gh-history-icon" aria-hidden="true"><img src="/fixtures/genshin-amber.webp" alt=""',
+    ),
+  )
+})
+
+test('draw history uses a weapon type fallback when the item has no specific icon', (context) => {
+  const src = '/fixtures/genshin-sword-type.webp'
+  context.mock.method(drawItemIcons.genshin, 'get', () => undefined)
+  context.mock.method(drawItemTypeIcons, 'get', (weaponType: string) =>
+    weaponType === 'sword' ? src : undefined,
+  )
+  const account: Account = {
+    id: accountId('genshin', '100000001'),
+    game: 'genshin',
+    uid: '100000001',
+    timezone: 8,
+    alias: '',
+    player: '',
+    records: [
+      {
+        id: '1',
+        pool: '301',
+        gachaId: '1',
+        itemId: '',
+        name: '冷刃',
+        itemType: '武器',
+        rank: '3',
+        time: '2026-01-01T00:00:00.000Z',
+      },
+    ],
+  }
+  const t: Translate = (label) => dictionaries.en[label]
+  const html = renderToStaticMarkup(
+    createElement(GameDetails, {
+      t,
+      game: account.game,
+      accountCount: 1,
+      draws: getDraws([account]),
+      historyLimit: 1,
+    }),
+  )
+  assert.ok(
+    html.includes(
+      '<span class="gh-history-icon" data-type-icon="" aria-hidden="true"><img src="/fixtures/genshin-sword-type.webp"',
     ),
   )
 })

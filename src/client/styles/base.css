@@ -44,6 +44,16 @@
   cursor: not-allowed;
 }
 
+/* The indexed weapon-type glyphs are light; the darker tile keeps the fallback
+   legible in both themes without changing the item-specific icon slots. */
+.gh-scope .gh-history-icon[data-type-icon] {
+  background: var(--gh-type-icon-bg);
+}
+
+.gh-scope .gh-history-icon[data-type-icon] img {
+  padding: 4px;
+}
+
 .gh-scope :where(svg) {
   display: block;
   flex: none;

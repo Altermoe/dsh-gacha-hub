@@ -9,7 +9,7 @@ import {
   type HistoryQuery,
   type HistorySort,
 } from './history.js'
-import { findDrawItemIcon } from './item-icons.js'
+import { resolveDrawItemIcon } from './item-icons.js'
 import { Button } from './ui/Button.js'
 import { Card } from './ui/Card.js'
 import { Select } from './ui/Select.js'
@@ -26,11 +26,17 @@ const sortOptions: readonly { value: HistorySort; label: Label }[] = [
   { value: 'rank-low', label: 'history.rankLow' },
 ]
 
-function DrawItemIcon({ src }: { src: string | undefined }) {
+function DrawItemIcon({
+  src,
+  fallback,
+}: {
+  src: string | undefined
+  fallback?: boolean | undefined
+}) {
   const [failedSrc, setFailedSrc] = useState<string>()
 
   return (
-    <span className="gh-history-icon" aria-hidden="true">
+    <span className="gh-history-icon" data-type-icon={fallback ? '' : undefined} aria-hidden="true">
       {src && src !== failedSrc && (
         <img
           src={src}
@@ -142,33 +148,36 @@ export function DrawHistory({
       </div>
       {items.length > 0 && (
         <ol className="gh-history" start={offset + 1}>
-          {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => (
-            <li key={`${account.id}:${id}`} className="gh-history-row">
-              <DrawItemIcon src={findDrawItemIcon(game, itemId, name)} />
-              <div className="gh-history-main">
-                <strong className="text-sm font-semibold">
-                  {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
-                </strong>
-                <span className="text-xs text-soft">
-                  {[poolName(t, game, pool), itemType, showAccount && accountLabel(t, account)]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
-                <div className="flex flex-wrap gap-x-2 text-xs text-soft tabular-nums">
-                  {name && itemId && <span>{t('history.itemId', { itemId })}</span>}
-                  <span>{t('history.recordId', { id })}</span>
+          {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => {
+            const icon = resolveDrawItemIcon(game, itemId, name)
+            return (
+              <li key={`${account.id}:${id}`} className="gh-history-row">
+                <DrawItemIcon src={icon?.src} fallback={icon?.fallback} />
+                <div className="gh-history-main">
+                  <strong className="text-sm font-semibold">
+                    {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
+                  </strong>
+                  <span className="text-xs text-soft">
+                    {[poolName(t, game, pool), itemType, showAccount && accountLabel(t, account)]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </span>
+                  <div className="flex flex-wrap gap-x-2 text-xs text-soft tabular-nums">
+                    {name && itemId && <span>{t('history.itemId', { itemId })}</span>}
+                    <span>{t('history.recordId', { id })}</span>
+                  </div>
                 </div>
-              </div>
-              <div className="gh-history-side">
-                <span className="gh-rarity" data-rarity={rank}>
-                  {rank ? t('rarity', { rarity: rank }) : t('history.unknownRank')}
-                </span>
-                <time className="text-xs text-soft tabular-nums" dateTime={time}>
-                  {timeFormat.format(new Date(time))}
-                </time>
-              </div>
-            </li>
-          ))}
+                <div className="gh-history-side">
+                  <span className="gh-rarity" data-rarity={rank}>
+                    {rank ? t('rarity', { rarity: rank }) : t('history.unknownRank')}
+                  </span>
+                  <time className="text-xs text-soft tabular-nums" dateTime={time}>
+                    {timeFormat.format(new Date(time))}
+                  </time>
+                </div>
+              </li>
+            )
+          })}
         </ol>
       )}
       {pageCount > 1 && (
