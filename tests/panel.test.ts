@@ -355,6 +355,64 @@ test('draw history falls back to the item name when a record has no item ID', (c
   )
 })
 
+test('Star Rail draw history resolves characters and light cones by name', (context) => {
+  const character = '/fixtures/star-rail-character.webp'
+  const lightCone = '/fixtures/star-rail-light-cone.webp'
+  context.mock.method(drawItemIcons['star-rail'], 'get', (itemId: string) => {
+    if (itemId === '1224') return character
+    if (itemId === '23000') return lightCone
+    return undefined
+  })
+  const account: Account = {
+    id: accountId('star-rail', '100000001'),
+    game: 'star-rail',
+    uid: '100000001',
+    timezone: 8,
+    alias: '',
+    player: '',
+    records: [
+      {
+        id: '1',
+        pool: '11',
+        gachaId: '1',
+        itemId: '',
+        name: '三月七',
+        itemType: '角色',
+        rank: '4',
+        time: '2026-01-01T00:00:00.000Z',
+      },
+      {
+        id: '2',
+        pool: '12',
+        gachaId: '1',
+        itemId: '',
+        name: '银河铁道之夜',
+        itemType: '光锥',
+        rank: '5',
+        time: '2026-01-02T00:00:00.000Z',
+      },
+    ],
+  }
+  const t: Translate = (label) => dictionaries.en[label]
+  const html = renderToStaticMarkup(
+    createElement(GameDetails, {
+      t,
+      game: account.game,
+      accountCount: 1,
+      draws: getDraws([account]),
+      historyLimit: 2,
+    }),
+  )
+  assert.match(
+    html,
+    /<span class="gh-history-icon" aria-hidden="true"><img src="\/fixtures\/star-rail-character\.webp"/,
+  )
+  assert.match(
+    html,
+    /<span class="gh-history-icon" aria-hidden="true"><img src="\/fixtures\/star-rail-light-cone\.webp"/,
+  )
+})
+
 test('draw history uses a weapon type fallback when the item has no specific icon', (context) => {
   const src = '/fixtures/genshin-sword-type.webp'
   context.mock.method(drawItemIcons.genshin, 'get', () => undefined)

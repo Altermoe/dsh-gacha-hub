@@ -4,8 +4,10 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import iconMap from '../assets/draw-items/genshin/item-icon-map.json' with { type: 'json' }
+import starRailIconMap from '../assets/draw-items/star-rail/item-icon-map.json' with { type: 'json' }
 import drawItemNames from '../src/client/draw-item-names.json' with { type: 'json' }
 import drawItemWeaponTypes from '../src/client/draw-item-weapon-types.json' with { type: 'json' }
+import starRailItemNames from '../src/client/star-rail-item-names.json' with { type: 'json' }
 import {
   drawItemIcons,
   drawItemTypeIcons,
@@ -17,6 +19,9 @@ import {
 const iconDirectory = fileURLToPath(new URL('../assets/draw-items/genshin/', import.meta.url))
 const typeIconDirectory = fileURLToPath(
   new URL('../assets/draw-items/genshin/types/', import.meta.url),
+)
+const starRailIconDirectory = fileURLToPath(
+  new URL('../assets/draw-items/star-rail/', import.meta.url),
 )
 // Icons for the Traveler and trial mannequins are not part of the UIGF item dictionary.
 const iconsWithoutNames = new Set(['10000005', '10000007', '10000117', '10000118'])
@@ -40,6 +45,21 @@ async function listTypeIcons() {
       files.map(
         async (file) =>
           [file.slice(0, -'.webp'.length), await readFile(join(typeIconDirectory, file))] as const,
+      ),
+    ),
+  )
+}
+
+async function listStarRailIcons() {
+  const files = (await readdir(starRailIconDirectory)).filter((file) => file.endsWith('.webp'))
+  return new Map(
+    await Promise.all(
+      files.map(
+        async (file) =>
+          [
+            file.slice(0, -'.webp'.length),
+            await readFile(join(starRailIconDirectory, file)),
+          ] as const,
       ),
     ),
   )
@@ -138,6 +158,38 @@ test('weapon names and item ID prefixes resolve to a weapon type', () => {
   assert.equal(drawItemWeaponType('', 'unknown weapon'), undefined)
 })
 
+test('every bundled Star Rail icon is a valid WebP file', async () => {
+  const icons = await listStarRailIcons()
+  assert.ok(icons.size >= 271)
+  for (const [itemId, bytes] of icons) {
+    assert.equal(bytes.subarray(0, 4).toString('ascii'), 'RIFF', itemId)
+    assert.equal(bytes.subarray(8, 12).toString('ascii'), 'WEBP', itemId)
+  }
+  assert.deepEqual(Object.keys(starRailIconMap).sort(), [...icons.keys()].sort())
+  for (const [itemId, file] of Object.entries(starRailIconMap)) {
+    assert.equal(file, `${itemId}.webp`)
+  }
+})
+
+test('Star Rail character and light cone names map to bundled icons', async () => {
+  const icons = await listStarRailIcons()
+  assert.equal(new Set(Object.values(starRailItemNames)).size, 183)
+  for (const [name, itemId] of Object.entries(starRailItemNames)) {
+    assert.ok(name.trim(), 'UIGF Star Rail name must not be empty')
+    assert.ok(icons.has(itemId), `Name ${JSON.stringify(name)} points at missing icon ${itemId}`)
+  }
+  for (const [name, itemId] of [
+    ['三月七', '1224'],
+    ['丹恒', '1002'],
+    ['姬子', '1003'],
+    ['银河铁道之夜', '23000'],
+    ['「我」的诞生', '21006'],
+    ['March 7th', '1224'],
+  ] as const) {
+    assert.equal(starRailItemNames[name], itemId)
+  }
+})
+
 test('draw icons resolve by item ID first and then by localized item name', (context) => {
   context.mock.method(drawItemIcons.genshin, 'get', (itemId: string) =>
     ['10000021', '11401', '11501', '9001'].includes(itemId)
@@ -155,6 +207,19 @@ test('draw icons resolve by item ID first and then by localized item name', (con
   assert.equal(findDrawItemIcon('genshin', '', 'Unknown item'), undefined)
   assert.equal(findDrawItemIcon('genshin', '', undefined), undefined)
   assert.equal(findDrawItemIcon('star-rail', '', '安柏'), undefined)
+})
+
+test('Star Rail draw icons resolve by item ID and localized name', (context) => {
+  context.mock.method(drawItemIcons['star-rail'], 'get', (itemId: string) =>
+    ['1224', '23000'].includes(itemId) ? `data:image/webp;base64,${itemId}` : undefined,
+  )
+
+  assert.equal(findDrawItemIcon('star-rail', '1224'), 'data:image/webp;base64,1224')
+  assert.equal(findDrawItemIcon('star-rail', '', '三月七'), 'data:image/webp;base64,1224')
+  assert.equal(findDrawItemIcon('star-rail', '', 'March 7th'), 'data:image/webp;base64,1224')
+  assert.equal(findDrawItemIcon('star-rail', '', '银河铁道之夜'), 'data:image/webp;base64,23000')
+  assert.equal(findDrawItemIcon('star-rail', '', '安柏'), undefined)
+  assert.equal(findDrawItemIcon('genshin', '', '三月七'), undefined)
 })
 
 test('draw icons prefer item-specific icons and then fall back to the weapon type', (context) => {

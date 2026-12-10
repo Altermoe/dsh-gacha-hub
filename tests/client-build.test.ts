@@ -86,6 +86,9 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
   const typeIconDir = join(drawIconDir, 'types')
   const typeIcon = join(typeIconDir, 'sword.webp')
   const firstTypeIcon = Buffer.from('initial type icon')
+  const starRailIconDir = join(root, 'assets/draw-items/star-rail')
+  const starRailIcon = join(starRailIconDir, '1224.webp')
+  const firstStarRailIcon = Buffer.from('initial Star Rail icon')
   const output = join(root, 'lib/client.js')
   let vite: ViteDevServer | undefined
   t.after(async () => {
@@ -98,6 +101,7 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     mkdir(join(root, 'assets/game-icons'), { recursive: true }),
     mkdir(drawIconDir, { recursive: true }),
     mkdir(typeIconDir, { recursive: true }),
+    mkdir(starRailIconDir, { recursive: true }),
   ])
   await Promise.all([
     writeFile(css, `.fixture { color: red; ${iconCss} }`),
@@ -105,6 +109,7 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     writeFile(icon, firstIcon),
     writeFile(drawIcon, firstDrawIcon),
     writeFile(typeIcon, firstTypeIcon),
+    writeFile(starRailIcon, firstStarRailIcon),
     copyFile(join(repositoryRoot, 'src/client/item-icons.ts'), join(src, 'item-icons.ts')),
     copyFile(
       join(repositoryRoot, 'src/client/draw-item-names.json'),
@@ -113,6 +118,10 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     copyFile(
       join(repositoryRoot, 'src/client/draw-item-weapon-types.json'),
       join(src, 'draw-item-weapon-types.json'),
+    ),
+    copyFile(
+      join(repositoryRoot, 'src/client/star-rail-item-names.json'),
+      join(src, 'star-rail-item-names.json'),
     ),
     writeFile(
       join(src, 'index.tsx'),
@@ -126,6 +135,7 @@ export const title = en.title
 export const drawIcon = drawItemIcons.genshin.get('10000021')
 export const missingDrawIcon = drawItemIcons.genshin.get('0')
 export const starRailIcon = drawItemIcons['star-rail'].get('10000021')
+export const starRailDrawIcon = drawItemIcons['star-rail'].get('1224')
 export const typeIcon = drawItemTypeIcons.get('sword')
 export function Panel() {
   return <span className="flex">{useState(title)[0]}</span>
@@ -150,6 +160,10 @@ export function Panel() {
   assert.equal(initial.typeIcon, `data:image/webp;base64,${firstTypeIcon.toString('base64')}`)
   assert.equal(initial.missingDrawIcon, undefined)
   assert.equal(initial.starRailIcon, undefined)
+  assert.equal(
+    initial.starRailDrawIcon,
+    `data:image/webp;base64,${firstStarRailIcon.toString('base64')}`,
+  )
   const map = JSON.parse(await readFile(`${output}.map`, 'utf8')) as { sources: string[] }
   assert.ok(map.sources.includes('../src/client/index.tsx'))
 
@@ -258,6 +272,10 @@ test('Client bundle requests only host platform modules and inlines its styleshe
     join(repositoryRoot, 'assets/draw-items/genshin/types/sword.webp'),
   )
   assert.ok(code.includes(`data:image/webp;base64,${swordTypeIcon.toString('base64')}`))
+  const marchSeventhIcon = await readFile(
+    join(repositoryRoot, 'assets/draw-items/star-rail/1224.webp'),
+  )
+  assert.ok(code.includes(`data:image/webp;base64,${marchSeventhIcon.toString('base64')}`))
   // The Radix dialog must expose the host's foreground modal marker.
   assert.match(code, /aria-modal/)
 })

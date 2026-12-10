@@ -1,6 +1,7 @@
 import type { Game } from '../preferences.js'
 import drawItemNames from './draw-item-names.json' with { type: 'json' }
 import drawItemWeaponTypes from './draw-item-weapon-types.json' with { type: 'json' }
+import starRailItemNames from './star-rail-item-names.json' with { type: 'json' }
 
 // Plain Node SSR tests lack Vite's asset loader.
 const genshinImages = import.meta.env
@@ -17,30 +18,43 @@ const genshinTypeImages = import.meta.env
       query: '?inline',
     })
   : {}
+const starRailImages = import.meta.env
+  ? import.meta.glob<string>('../../assets/draw-items/star-rail/*.webp', {
+      eager: true,
+      import: 'default',
+      query: '?inline',
+    })
+  : {}
 
-// Keys are item IDs as stored by each game. Values are image sources for the client.
-export const drawItemIcons: Readonly<Record<Game, ReadonlyMap<string, string>>> = {
-  genshin: new Map(
-    Object.entries(genshinImages).map(([path, src]) => [
+function iconSources(images: Record<string, string>) {
+  return new Map(
+    Object.entries(images).map(([path, src]) => [
       path.slice(path.lastIndexOf('/') + 1, -'.webp'.length),
       src,
     ]),
-  ),
-  'star-rail': new Map(),
+  )
+}
+
+// Keys are item IDs as stored by each game. Values are image sources for the client.
+export const drawItemIcons: Readonly<Record<Game, ReadonlyMap<string, string>>> = {
+  genshin: iconSources(genshinImages),
+  'star-rail': iconSources(starRailImages),
 }
 
 // Fallbacks are keyed by Genshin weapon type and only used when no item-specific icon exists.
-export const drawItemTypeIcons: ReadonlyMap<string, string> = new Map(
-  Object.entries(genshinTypeImages).map(([path, src]) => [
-    path.slice(path.lastIndexOf('/') + 1, -'.webp'.length),
-    src,
-  ]),
-)
+export const drawItemTypeIcons: ReadonlyMap<string, string> = iconSources(genshinTypeImages)
 
-const drawItemNamesById = new Map(Object.entries(drawItemNames))
-const drawItemNamesByIdLowercase = new Map(
-  [...drawItemNamesById].map(([name, itemId]) => [name.toLowerCase(), itemId]),
-)
+function nameLookup(names: Record<string, string>) {
+  const exact = new Map(Object.entries(names))
+  const lowercase = new Map([...exact].map(([name, itemId]) => [name.toLowerCase(), itemId]))
+  return { exact, lowercase }
+}
+
+const drawItemNamesByGame = {
+  genshin: nameLookup(drawItemNames),
+  'star-rail': nameLookup(starRailItemNames),
+} as const
+
 const drawItemWeaponTypesByName = new Map(Object.entries(drawItemWeaponTypes))
 const weaponTypeByIdPrefix: Readonly<Record<string, string>> = {
   '11': 'sword',
@@ -65,8 +79,8 @@ export function findDrawItemIcon(
 
   const trimmed = name?.trim()
   if (!trimmed) return undefined
-  const fallbackId =
-    drawItemNamesById.get(trimmed) ?? drawItemNamesByIdLowercase.get(trimmed.toLowerCase())
+  const names = drawItemNamesByGame[game]
+  const fallbackId = names.exact.get(trimmed) ?? names.lowercase.get(trimmed.toLowerCase())
   return fallbackId === undefined ? undefined : icons.get(fallbackId)
 }
 
