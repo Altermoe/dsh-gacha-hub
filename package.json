@@ -24,6 +24,7 @@
   },
   "files": [
     "lib",
+    "assets/draw-items",
     "assets/game-icons",
     "login/LICENSE.TeyvatGuide",
     "cordis.patch.yml",

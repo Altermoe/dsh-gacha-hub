@@ -70,7 +70,7 @@ function loadDshClient(code: string, expectedModules: readonly string[]) {
   return client
 }
 
-test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and game icon edits', async (t) => {
+test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and icon edits', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gacha-vite-'))
   const src = join(root, 'src/client')
   const css = join(src, 'base.css')
@@ -79,6 +79,10 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
   const iconCss = 'background-image: url(../../assets/game-icons/game.webp);'
   const firstIcon = Buffer.from('initial icon')
   const nextIcon = Buffer.from('updated icon')
+  const drawIconDir = join(root, 'assets/draw-items/genshin')
+  const drawIcon = join(drawIconDir, '10000021.webp')
+  const firstDrawIcon = Buffer.from('initial draw icon')
+  const nextDrawIcon = Buffer.from('updated draw icon')
   const output = join(root, 'lib/client.js')
   let vite: ViteDevServer | undefined
   t.after(async () => {
@@ -89,19 +93,26 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     mkdir(src, { recursive: true }),
     mkdir(join(root, 'locale')),
     mkdir(join(root, 'assets/game-icons'), { recursive: true }),
+    mkdir(drawIconDir, { recursive: true }),
   ])
   await Promise.all([
     writeFile(css, `.fixture { color: red; ${iconCss} }`),
     writeFile(locale, '{"title":"Before"}'),
     writeFile(icon, firstIcon),
+    writeFile(drawIcon, firstDrawIcon),
+    copyFile(join(repositoryRoot, 'src/client/item-icons.ts'), join(src, 'item-icons.ts')),
     writeFile(
       join(src, 'index.tsx'),
       `import { useState } from 'react'
 import base from './base.css?inline'
 import utilities from 'virtual:uno.css?inline'
 import en from '../../locale/en.json'
+import { drawItemIcons } from './item-icons.js'
 export const css = \`\${base}\\n\${utilities}\`
 export const title = en.title
+export const drawIcon = drawItemIcons.genshin.get('10000021')
+export const missingDrawIcon = drawItemIcons.genshin.get('0')
+export const starRailIcon = drawItemIcons['star-rail'].get('10000021')
 export function Panel() {
   return <span className="flex">{useState(title)[0]}</span>
 }`,
@@ -121,6 +132,9 @@ export function Panel() {
   // UnoCSS plugin in the linked rebuild fails here instead of only in dev.
   assert.match(String(initial.css), /display:\s*flex/)
   assert.ok(String(initial.css).includes(firstIcon.toString('base64')))
+  assert.equal(initial.drawIcon, `data:image/webp;base64,${firstDrawIcon.toString('base64')}`)
+  assert.equal(initial.missingDrawIcon, undefined)
+  assert.equal(initial.starRailIcon, undefined)
   const map = JSON.parse(await readFile(`${output}.map`, 'utf8')) as { sources: string[] }
   assert.ok(map.sources.includes('../src/client/index.tsx'))
 
@@ -143,6 +157,11 @@ export function Panel() {
 
   await writeFile(icon, nextIcon)
   await waitForUpdate((client) => String(client.css).includes(nextIcon.toString('base64')))
+
+  await writeFile(drawIcon, nextDrawIcon)
+  await waitForUpdate(
+    (client) => client.drawIcon === `data:image/webp;base64,${nextDrawIcon.toString('base64')}`,
+  )
 })
 
 test('Vite dev denies direct and raw requests for private login and history sources', async (t) => {
@@ -182,7 +201,7 @@ test('Vite dev denies direct and raw requests for private login and history sour
   }
 })
 
-test('Client bundle requests only host platform modules and inlines its stylesheet and game icons', async (t) => {
+test('Client bundle requests only host platform modules and inlines its stylesheet and icons', async (t) => {
   const output = await mkdtemp(join(tmpdir(), 'gacha-client-'))
   t.after(() => rm(output, { recursive: true, force: true }))
   await build({
@@ -218,6 +237,8 @@ test('Client bundle requests only host platform modules and inlines its styleshe
     const icon = await readFile(join(repositoryRoot, 'assets/game-icons', `${game}.webp`))
     assert.ok(code.includes(`data:image/webp;base64,${icon.toString('base64')}`), game)
   }
+  const amberIcon = await readFile(join(repositoryRoot, 'assets/draw-items/genshin/10000021.webp'))
+  assert.ok(code.includes(`data:image/webp;base64,${amberIcon.toString('base64')}`))
   // The Radix dialog must expose the host's foreground modal marker.
   assert.match(code, /aria-modal/)
 })
