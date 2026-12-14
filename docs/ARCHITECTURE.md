@@ -149,7 +149,7 @@ Host。涉及随机抽取时，将随机源作为依赖注入，以便测试边�
   这类通用变量泄漏给宿主或其他插件。样式在 `apply()` 中注入一次，插件卸载时移除；不放宽全局
   reset，也不改宿主 DOM。
 - **构建产物**：Client 入口把样式作为字符串内联进 `lib/client.js`；Vite 只 external `react`、
-  `react/jsx-runtime`、`react-dom`（均在 DSH 平台模块表内，devDependencies 固定为 React 18.3.1
+  `react/jsx-runtime`、`react-dom`（均在 DSH 平台模块表内，devDependencies 固定为 React 19.3.1
   与宿主一致），其余依赖打进插件 bundle。`tests/client-build.test.ts` 校验 external 清单与样式内联，
   `tests/client-styles.test.ts` 校验主题变量作用域和「不 import Harness Client 包」。
 

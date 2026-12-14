@@ -128,9 +128,9 @@ export function Panel({
     tone?: 'info'
   }>()
   const [refreshFailure, setRefreshFailure] = useState<RefreshTarget & { error: unknown }>()
-  const restoreOpenerFocus = useRef<() => void>()
+  const restoreOpenerFocus = useRef<() => void>(undefined)
   const statusStrip = useRef<HTMLDivElement>(null)
-  const activeLoad = useRef<AbortController>()
+  const activeLoad = useRef<AbortController>(undefined)
 
   const loadArchive = useCallback(() => {
     activeLoad.current?.abort()

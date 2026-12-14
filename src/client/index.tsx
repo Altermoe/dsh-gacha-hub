@@ -16,7 +16,7 @@ interface SlotProps {
   [configSlot]: PreferencesProps
 }
 
-// The subset of the DSH 0.2.3-alpha.2 client registries used by this standalone bundle.
+// The subset of the DSH 0.3.0-rc.1 client registries used by this standalone bundle.
 interface ClientContext extends Pick<Context, 'effect'> {
   connection: { rpc: ClientRpc }
   locale: {

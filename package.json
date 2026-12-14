@@ -35,7 +35,7 @@
   ],
   "engines": {
     "node": ">=24.22.3",
-    "dsh": "^0.2.2-rc.5 || ^0.2.3-alpha.2"
+    "dsh": "^0.3.0-rc.1"
   },
   "scripts": {
     "build": "tsc --project tsconfig.build.json && vite build",
@@ -72,15 +72,15 @@
     "@radix-ui/react-tabs": "1.2.1",
     "@radix-ui/react-tooltip": "1.4.1",
     "@types/node": "24.19.2",
-    "@types/react": "18.3.31",
+    "@types/react": "19.3.3",
     "gitmojis": "3.15.0",
     "husky": "9.1.7",
     "lint-staged": "17.6.0",
     "oxfmt": "0.79.0",
     "oxlint": "1.94.0",
     "qrcode.react": "4.2.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tsx": "4.21.0",
     "typescript": "5.9.3",
     "unocss": "66.13.0",

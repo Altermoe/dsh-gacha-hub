@@ -26,7 +26,7 @@ export const Config = Schema.object({
     .volatile(),
 })
 
-// DSH 0.2.3-alpha.2 services. The standalone bundle consumes these via Cordis injection.
+// DSH 0.3.0-rc.1 services. The standalone bundle consumes these via Cordis injection.
 interface HostServices {
   storageDomain: {
     open(spec: typeof archiveDomain): Promise<{

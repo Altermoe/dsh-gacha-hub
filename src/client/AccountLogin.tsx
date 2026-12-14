@@ -74,7 +74,7 @@ export function AccountLogin({
   const [player, setPlayer] = useState<PlayerId>(
     initialPlayer === undefined ? defaultPlayer : initialPlayer,
   )
-  const session = useRef<string>()
+  const session = useRef<string>(undefined)
   const step = useRef<HTMLElement>(null)
   const startRequest = useRequest()
   const busy = pending !== undefined

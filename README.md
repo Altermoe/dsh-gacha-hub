@@ -20,7 +20,7 @@ UIGF 文件。抽卡记录、账号别名和玩家归属由 DSH Host 保存，�
 
 - Node.js 24.22.3 或更高版本
 - pnpm 12.16.1（见 `packageManager` 字段）
-- DSH `^0.2.2-rc.5 || ^0.2.3-alpha.2`
+- DSH `^0.3.0-rc.1`
 
 ## 快速开始
 

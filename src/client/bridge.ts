@@ -41,7 +41,7 @@ export function connectHub(rpc: ClientRpc): HubCall {
 }
 
 export function useRequest() {
-  const controller = useRef<AbortController>()
+  const controller = useRef<AbortController>(undefined)
   useEffect(() => () => controller.current?.abort(), [])
   return useCallback(() => {
     controller.current?.abort()

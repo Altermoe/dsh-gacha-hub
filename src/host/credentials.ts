@@ -7,7 +7,7 @@ import type { LoginProvider } from './login-provider.js'
 import { MihoyoRequestError, type MiyousheSession } from './mihoyo.js'
 import { gameSchema, uidSchema } from './records.js'
 
-// Subset of the DSH 0.2.3-alpha.2 credentials service used by the Host.
+// Subset of the DSH 0.3.0-rc.1 credentials service used by the Host.
 export type CredentialRecord = { kind: 'grant'; payload: unknown } | { kind: 'api-key' }
 
 export interface HostCredentials {

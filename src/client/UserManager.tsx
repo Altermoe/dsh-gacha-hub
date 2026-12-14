@@ -53,7 +53,7 @@ export function UserManager({
   const [error, setError] = useState('')
   const editor = useRef<HTMLDivElement>(null)
   const add = useRef<HTMLButtonElement>(null)
-  const returnFocus = useRef<HTMLButtonElement>()
+  const returnFocus = useRef<HTMLButtonElement>(undefined)
   const updating = busy !== undefined
   const options = playerOptions(t, users)
   const accountCounts = new Map<string | null, number>()

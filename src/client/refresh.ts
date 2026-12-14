@@ -44,7 +44,7 @@ export function useRefresh(
   onFinish: (target: RefreshTarget, outcome: RefreshOutcome) => void,
 ) {
   const [active, setActive] = useState<ActiveRefresh>()
-  const request = useRef<{ id: string; controller: AbortController }>()
+  const request = useRef<{ id: string; controller: AbortController }>(undefined)
   useEffect(() => () => request.current?.controller.abort(), [])
 
   const progress = active?.cancelPending ? cancelling : (active?.progress ?? authorizing)
