@@ -24,6 +24,7 @@
   },
   "files": [
     "lib",
+    "assets/banners",
     "assets/draw-items",
     "assets/game-icons",
     "login/LICENSE.TeyvatGuide",
@@ -50,6 +51,7 @@
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
     "icons:sync": "node scripts/sync-draw-item-names.mjs && node scripts/sync-star-rail-item-names.mjs",
+    "banners:sync": "node scripts/sync-banner-items.mjs && node scripts/sync-genshin-banners.mjs && node scripts/sync-star-rail-banners.mjs",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "commit": "node scripts/commit.mjs",
     "prepare": "husky",

@@ -64,7 +64,7 @@
   text-decoration: none;
 }
 
-.gh-scope :where(button, input, select, textarea, a[href]):focus-visible {
+.gh-scope :where(button, input, select, textarea, summary, a[href]):focus-visible {
   outline: 2px solid var(--gh-focus);
   outline-offset: 2px;
 }

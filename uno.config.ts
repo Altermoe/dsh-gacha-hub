@@ -158,6 +158,12 @@ export default defineConfig({
     'gh-history-side': 'grid content-start justify-items-end gap-1',
     'gh-history-pagination':
       'flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2',
+    'gh-stat-line':
+      'grid grid-cols-[minmax(0,1fr)_auto_auto] items-baseline gap-2 text-sm [overflow-wrap:anywhere]',
+    'gh-outcome':
+      'rounded-full bg-hover px-1.5 py-0.5 text-xs font-medium text-soft data-[outcome=won]:bg-success/10 data-[outcome=won]:text-success data-[outcome=lost]:bg-warn/10 data-[outcome=lost]:text-warn data-[outcome=guaranteed]:text-ink',
+    'gh-interval':
+      'h-full rounded-full bg-faint data-[outcome=won]:bg-success data-[outcome=lost]:bg-warn data-[outcome=guaranteed]:bg-ink',
     'gh-rarity':
       'inline-flex items-center rounded-full bg-hover px-1.5 py-0.5 text-2xs font-medium text-soft data-[rarity="4"]:bg-accent/15 data-[rarity="4"]:text-ink data-[rarity="5"]:bg-warn/20 data-[rarity="5"]:text-ink',
     'gh-empty': 'grid justify-items-center gap-3 px-4 py-8 text-center',

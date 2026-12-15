@@ -1,7 +1,6 @@
 import type { Game } from '../preferences.js'
-import drawItemNames from './draw-item-names.json' with { type: 'json' }
 import drawItemWeaponTypes from './draw-item-weapon-types.json' with { type: 'json' }
-import starRailItemNames from './star-rail-item-names.json' with { type: 'json' }
+import { itemIdByName } from './items.js'
 
 // Plain Node SSR tests lack Vite's asset loader.
 const genshinImages = import.meta.env
@@ -44,17 +43,6 @@ export const drawItemIcons: Readonly<Record<Game, ReadonlyMap<string, string>>> 
 // Fallbacks are keyed by Genshin weapon type and only used when no item-specific icon exists.
 export const drawItemTypeIcons: ReadonlyMap<string, string> = iconSources(genshinTypeImages)
 
-function nameLookup(names: Record<string, string>) {
-  const exact = new Map(Object.entries(names))
-  const lowercase = new Map([...exact].map(([name, itemId]) => [name.toLowerCase(), itemId]))
-  return { exact, lowercase }
-}
-
-const drawItemNamesByGame = {
-  genshin: nameLookup(drawItemNames),
-  'star-rail': nameLookup(starRailItemNames),
-} as const
-
 const drawItemWeaponTypesByName = new Map(Object.entries(drawItemWeaponTypes))
 const weaponTypeByIdPrefix: Readonly<Record<string, string>> = {
   '11': 'sword',
@@ -77,10 +65,7 @@ export function findDrawItemIcon(
   const direct = icons.get(itemId)
   if (direct !== undefined) return direct
 
-  const trimmed = name?.trim()
-  if (!trimmed) return undefined
-  const names = drawItemNamesByGame[game]
-  const fallbackId = names.exact.get(trimmed) ?? names.lowercase.get(trimmed.toLowerCase())
+  const fallbackId = itemIdByName(game, name)
   return fallbackId === undefined ? undefined : icons.get(fallbackId)
 }
 

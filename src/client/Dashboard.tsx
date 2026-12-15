@@ -1,7 +1,8 @@
 import * as Tabs from '@radix-ui/react-tabs'
 import { useState, type ReactNode } from 'react'
-import { poolGroup } from '../archive.js'
 import type { Game } from '../preferences.js'
+import { EventTimeline, LossRates, formatRate } from './BannerCharts.js'
+import { summarizeGame } from './chart-stats.js'
 import { formatCount, pageName, poolName, type Translate } from './copy.js'
 import { DrawHistory } from './DrawHistory.js'
 import { Card } from './ui/Card.js'
@@ -148,7 +149,13 @@ interface GameDataProps {
   draws: readonly Draw[]
 }
 
-function GameCharts({ t, game, accountCount, draws }: GameDataProps) {
+export function GameCharts({
+  t,
+  game,
+  accountCount,
+  draws,
+  historyLimit,
+}: GameDataProps & { historyLimit: number }) {
   if (draws.length === 0) {
     return (
       <Card data-game={game}>
@@ -157,12 +164,8 @@ function GameCharts({ t, game, accountCount, draws }: GameDataProps) {
     )
   }
 
-  const pools = new Map<string, number>()
-  for (const { pool } of draws) {
-    const group = poolGroup(game, pool)
-    pools.set(group, (pools.get(group) ?? 0) + 1)
-  }
-  const hasUnknownRank = draws.some(({ rank }) => rank === undefined)
+  const { pools, fiveStars, missingRank } = summarizeGame(draws)
+  const events = pools.filter(({ results }) => results.length > 0)
   return (
     <>
       <Metrics
@@ -170,21 +173,50 @@ function GameCharts({ t, game, accountCount, draws }: GameDataProps) {
           { label: t('draws'), value: draws.length },
           {
             label: t('topRarity'),
-            value: draws.filter(({ rank }) => rank === '5').length,
-            ...(hasUnknownRank ? { hint: t('history.missingRank') } : {}),
+            value: fiveStars,
+            hint: missingRank
+              ? t('history.missingRank')
+              : t('charts.fiveRate', { rate: formatRate(fiveStars / draws.length) }),
           },
           { label: t('accountCount'), value: accountCount },
         ]}
       />
-      <Card title={t('pools')} data-game={game}>
-        <Bars
-          rows={Array.from(pools, ([pool, count]) => ({
-            game,
-            label: poolName(t, game, pool),
-            count,
-          }))}
-        />
-      </Card>
+      <div className="grid gap-2.5 @[680px]:grid-cols-2">
+        <LossRates t={t} game={game} pools={events} />
+        <Card title={t('pools')} data-game={game}>
+          <ul className="gh-bars">
+            {pools.map(({ pool, count, fiveStars }) => (
+              <li key={pool} data-series={game}>
+                <div className="gh-stat-line">
+                  <span>{poolName(t, game, pool)}</span>
+                  <span className="text-xs text-soft tabular-nums">
+                    {t('charts.poolTotal', {
+                      count: formatCount(count),
+                      stars: formatCount(fiveStars),
+                    })}
+                  </span>
+                  <strong className="font-semibold tabular-nums">
+                    {formatRate(count / draws.length)}
+                  </strong>
+                </div>
+                <div className="gh-track" aria-hidden="true">
+                  <span
+                    className="gh-track-fill"
+                    style={{ width: `${(count / draws.length) * 100}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+      <EventTimeline
+        t={t}
+        game={game}
+        pools={events}
+        showAccount={accountCount > 1}
+        pageSize={historyLimit}
+      />
     </>
   )
 }
@@ -228,7 +260,14 @@ export function GameDetails({
         )}
       </Tabs.Content>
       <Tabs.Content className="gh-page" value="charts">
-        <GameCharts t={t} game={game} accountCount={accountCount} draws={draws} />
+        <GameCharts
+          key={historyKey}
+          historyLimit={historyLimit}
+          t={t}
+          game={game}
+          accountCount={accountCount}
+          draws={draws}
+        />
       </Tabs.Content>
     </Tabs.Root>
   )

@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react'
 import type { Game } from '../preferences.js'
-import { accountLabel, formatCount, poolName, type Label, type Translate } from './copy.js'
+import { matchBanner } from './banners.js'
+import {
+  accountLabel,
+  featuredLabel,
+  formatCount,
+  poolName,
+  type Label,
+  type Translate,
+} from './copy.js'
 import {
   filterHistory,
   historyFilters,
@@ -10,6 +18,7 @@ import {
   type HistorySort,
 } from './history.js'
 import { resolveDrawItemIcon } from './item-icons.js'
+import { fiveStarNames } from './items.js'
 import { Button } from './ui/Button.js'
 import { Card } from './ui/Card.js'
 import { Select } from './ui/Select.js'
@@ -26,7 +35,7 @@ const sortOptions: readonly { value: HistorySort; label: Label }[] = [
   { value: 'rank-low', label: 'history.rankLow' },
 ]
 
-function DrawItemIcon({
+export function DrawItemIcon({
   src,
   fallback,
 }: {
@@ -148,22 +157,32 @@ export function DrawHistory({
       </div>
       {items.length > 0 && (
         <ol className="gh-history" start={offset + 1}>
-          {items.map(({ id, time, name, itemId, itemType, pool, rank, account }) => {
+          {items.map((draw) => {
+            const { id, time, name, itemId, itemType, pool, rank, account } = draw
+            const banner = matchBanner(draw)
+            const names = fiveStarNames(game, itemId)
+            const displayName = name || (names && t('charts.itemName', names))
             const icon = resolveDrawItemIcon(game, itemId, name)
             return (
               <li key={`${account.id}:${id}`} className="gh-history-row">
                 <DrawItemIcon src={icon?.src} fallback={icon?.fallback} />
                 <div className="gh-history-main">
                   <strong className="text-sm font-semibold">
-                    {name || (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
+                    {displayName ||
+                      (itemId ? t('history.itemId', { itemId }) : t('history.unknownItem'))}
                   </strong>
                   <span className="text-xs text-soft">
-                    {[poolName(t, game, pool), itemType, showAccount && accountLabel(t, account)]
+                    {[
+                      poolName(t, game, pool),
+                      banner && featuredLabel(t, game, banner.featured),
+                      itemType,
+                      showAccount && accountLabel(t, account),
+                    ]
                       .filter(Boolean)
                       .join(' · ')}
                   </span>
                   <div className="flex flex-wrap gap-x-2 text-xs text-soft tabular-nums">
-                    {name && itemId && <span>{t('history.itemId', { itemId })}</span>}
+                    {displayName && itemId && <span>{t('history.itemId', { itemId })}</span>}
                     <span>{t('history.recordId', { id })}</span>
                   </div>
                 </div>
@@ -180,19 +199,42 @@ export function DrawHistory({
           })}
         </ol>
       )}
-      {pageCount > 1 && (
-        <nav className="gh-history-pagination" aria-label={t('history.pagination')}>
-          <Button disabled={page === 1} onClick={() => setRequestedPage(page - 1)}>
-            {t('history.previous')}
-          </Button>
-          <span className="gh-muted tabular-nums">
-            {t('history.page', { page: formatCount(page), total: formatCount(pageCount) })}
-          </span>
-          <Button disabled={page === pageCount} onClick={() => setRequestedPage(page + 1)}>
-            {t('history.next')}
-          </Button>
-        </nav>
-      )}
+      <HistoryPages
+        t={t}
+        label={t('history.pagination')}
+        page={page}
+        pageCount={pageCount}
+        onChange={setRequestedPage}
+      />
     </Card>
+  )
+}
+
+export function HistoryPages({
+  t,
+  label,
+  page,
+  pageCount,
+  onChange,
+}: {
+  t: Translate
+  label: string
+  page: number
+  pageCount: number
+  onChange: (page: number) => void
+}) {
+  if (pageCount <= 1) return null
+  return (
+    <nav className="gh-history-pagination" aria-label={label}>
+      <Button disabled={page === 1} onClick={() => onChange(page - 1)}>
+        {t('history.previous')}
+      </Button>
+      <span className="gh-muted tabular-nums">
+        {t('history.page', { page: formatCount(page), total: formatCount(pageCount) })}
+      </span>
+      <Button disabled={page === pageCount} onClick={() => onChange(page + 1)}>
+        {t('history.next')}
+      </Button>
+    </nav>
   )
 }

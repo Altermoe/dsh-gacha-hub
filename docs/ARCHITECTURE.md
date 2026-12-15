@@ -12,7 +12,8 @@ Client 入口 `src/client/index.tsx` 注册右侧边栏入口、`sidebar.right.p
 焦点陷阱、Esc 关闭与遮罩行为对齐 DSH。
 
 游戏详情通过 Radix Tabs 切换抽卡记录和图表。两页共用游戏和账号范围。Client 对记录执行搜索、筛选、排序和分页，
-使用 `historyLimit` 作为每页条数。图表按整个账号范围汇总抽数、五星抽数和卡池分布。
+使用 `historyLimit` 作为每页条数。图表按整个账号范围汇总抽数、五星抽数、卡池分布和小保底歪率。
+五星历程沿用该分页设置，切池和「只看歪的记录」仅改变历程列表。
 
 ## Hub 与游戏模块的职责
 
@@ -36,6 +37,29 @@ API 限于 UI 扩展点。某款游戏调整社区格式或卡池规则时，由
 导入和导出以玩家当前选择的游戏为范围。例如，一份 UIGF v4.2 文件同时含有原神的 `hk4e` 段和
 崩铁的 `hkrpg` 段。从原神页导入时，原神模块只处理 `hk4e`，结果应显示本次新增的原神记录数，
 并提示玩家可前往崩铁页导入同一文件。UIGF 允许应用按游戏选择读写的数据段。[UIGF v4.2 规范](https://uigf.org/zh/standards/uigf.html)
+
+### 排期匹配与歪率
+
+[`assets/banners/`](../assets/banners/README.md) 按游戏保存活动时间、原始池号和五星 UP 的物品 ID，
+另存五星中英文名称。Vite 将 JSON 内联到 Client，运行时离线读取。`src/client/items.ts` 复用图标名称索引，
+缺少物品 ID 时按本地化名称匹配。UIGF 缺少星级时，`getDraws` 只在展示副本里补充能确认的五星。
+排期、当期 UP 和判定结果均由 Client 查询或派生，存档、RPC 和导出格式保持不变。
+
+`src/client/banners.ts` 按原始池号和 UTC 抽取时间匹配排期。带时区的边界代表全球同一时刻，
+其他边界以服务器当地时间为准。根据 UID 识别美服（UTC−5）、欧服（UTC+1）、国服及其他亚洲服务器（UTC+8），
+无法识别时回退到档案时区。原神 `301` 和 `400` 分别查找 UP，统计时共用保底组。崩铁按 `gacha_id`
+核对具体的活动跃迁，ID 与时间、类型冲突或出现多个候选时保留未知状态。
+
+`src/client/chart-stats.ts` 将记录按时间和原始长整数 ID 从旧到新排列，按账号和保底组分别计算。
+初始按小保底估算，五星非当期 UP 记为歪，歪后的下一次五星 UP 记为大保底。大保底后恢复小保底。
+无法确认的五星会中断保底推断，下一次 UP 可确认命中但无法区分大小保底。星级与物品均无法识别时，
+出货间隔也从下一条记录重新计数。首段及中断后的间隔用下界表示。连续歪或超过保底上限的间隔标为未知。
+歪率只统计可判定的小保底。
+
+原神武器池以两把 UP 为目标，捕获明光按实际出货统计，集录祈愿缺少个人目标，无法判断。
+崩铁活动和联动的角色、光锥各有独立保底组。参考[原神保底规则](https://support.hoyoverse.com/hc/en-us/articles/50333940684953-How-does-the-Wish-guarantee-system-work)、
+[捕获明光](https://www.hoyolab.com/article/32168979)、[集录祈愿](https://genshin.hoyoverse.com/en/news/detail/122695)、
+[崩铁保底规则](https://support.hoyoverse.com/hc/en-us/articles/50913710696217-How-does-the-pity-system-work-for-different-banners-and-reruns)和[联动公告](https://www.hoyoverse.com/en-us/news/165197)。
 
 ### 用户、游戏账户与归属
 

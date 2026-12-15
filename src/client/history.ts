@@ -1,5 +1,6 @@
 import { poolGroup } from '../archive.js'
 import type { Game } from '../preferences.js'
+import { fiveStarNames } from './items.js'
 import { compareNewestDraws, type Draw } from './view.js'
 
 export const missingRank = 'missing'
@@ -37,8 +38,11 @@ export function filterHistory(draws: readonly Draw[], game: Game, options: Histo
   const filtered = draws.filter((record) => {
     if (pool !== undefined && poolGroup(game, record.pool) !== pool) return false
     if (rank !== undefined && (record.rank ?? missingRank) !== rank) return false
+    if (!query) return true
+    const names = fiveStarNames(game, record.itemId)
     return (
-      !query ||
+      names?.zh.toLowerCase().includes(query) ||
+      names?.en.toLowerCase().includes(query) ||
       record.name?.toLowerCase().includes(query) ||
       record.itemId.toLowerCase().includes(query) ||
       record.id.includes(query)

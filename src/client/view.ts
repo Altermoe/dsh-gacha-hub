@@ -1,5 +1,6 @@
 import type { Account, DrawRecord, PlayerId, UserProfile } from '../archive.js'
 import type { Game, Page } from '../preferences.js'
+import { fiveStarId } from './items.js'
 
 export type Draw = DrawRecord & { account: Account }
 
@@ -24,7 +25,14 @@ export function getPlayerScope(
 
 export function getDraws(accounts: readonly Account[]): Draw[] {
   return accounts
-    .flatMap((account) => account.records.map((record) => ({ ...record, account })))
+    .flatMap((account) =>
+      account.records.map((record) => ({
+        ...record,
+        account,
+        // UIGF makes rank optional. Only the client view infers known five-stars.
+        rank: record.rank ?? (fiveStarId(account.game, record) ? '5' : undefined),
+      })),
+    )
     .sort(compareNewestDraws)
 }
 

@@ -70,11 +70,12 @@ function loadDshClient(code: string, expectedModules: readonly string[]) {
   return client
 }
 
-test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and icon edits', async (t) => {
+test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale, icon and banner edits', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'gacha-vite-'))
   const src = join(root, 'src/client')
   const css = join(src, 'base.css')
   const locale = join(root, 'locale/en.json')
+  const banner = join(root, 'assets/banners/genshin.json')
   const icon = join(root, 'assets/game-icons/game.webp')
   const iconCss = 'background-image: url(../../assets/game-icons/game.webp);'
   const firstIcon = Buffer.from('initial icon')
@@ -99,6 +100,7 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     mkdir(src, { recursive: true }),
     mkdir(join(root, 'locale')),
     mkdir(join(root, 'assets/game-icons'), { recursive: true }),
+    mkdir(join(root, 'assets/banners'), { recursive: true }),
     mkdir(drawIconDir, { recursive: true }),
     mkdir(typeIconDir, { recursive: true }),
     mkdir(starRailIconDir, { recursive: true }),
@@ -107,6 +109,12 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
     writeFile(css, `.fixture { color: red; ${iconCss} }`),
     writeFile(locale, '{"title":"Before"}'),
     writeFile(icon, firstIcon),
+    writeFile(banner, '[{"start":"before"}]'),
+    copyFile(
+      join(repositoryRoot, 'assets/banners/items.json'),
+      join(root, 'assets/banners/items.json'),
+    ),
+    copyFile(join(repositoryRoot, 'src/client/items.ts'), join(src, 'items.ts')),
     writeFile(drawIcon, firstDrawIcon),
     writeFile(typeIcon, firstTypeIcon),
     writeFile(starRailIcon, firstStarRailIcon),
@@ -129,7 +137,9 @@ test('Vite dev publishes DSH-compatible Client bundles on stylesheet, locale and
 import base from './base.css?inline'
 import utilities from 'virtual:uno.css?inline'
 import en from '../../locale/en.json'
+import banners from '../../assets/banners/genshin.json'
 import { drawItemIcons, drawItemTypeIcons } from './item-icons.js'
+export const firstBanner = banners[0].start
 export const css = \`\${base}\\n\${utilities}\`
 export const title = en.title
 export const drawIcon = drawItemIcons.genshin.get('10000021')
@@ -151,6 +161,7 @@ export function Panel() {
 
   const initial = loadDshClient(await readFile(output, 'utf8'), fixtureModules)
   assert.equal(initial.title, 'Before')
+  assert.equal(initial.firstBanner, 'before')
   assert.match(String(initial.css), /color:\s*red/)
   // The fixture imports both halves of the real style pipeline, so a missing
   // UnoCSS plugin in the linked rebuild fails here instead of only in dev.
@@ -183,6 +194,9 @@ export function Panel() {
   await waitForUpdate(
     (client) => client.title === 'After' && /color:\s*blue/.test(String(client.css)),
   )
+
+  await writeFile(banner, '[{"start":"after"}]')
+  await waitForUpdate((client) => client.firstBanner === 'after')
 
   await writeFile(icon, nextIcon)
   await waitForUpdate((client) => String(client.css).includes(nextIcon.toString('base64')))

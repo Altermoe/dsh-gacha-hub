@@ -101,3 +101,10 @@ test('paginates every result, clamps after result changes, and handles an empty 
   assert.deepEqual(paginateHistory([3], 3, 2), { items: [3], page: 1, pageCount: 1 })
   assert.deepEqual(paginateHistory([], 3, 2), { items: [], page: 1, pageCount: 1 })
 })
+
+test('search finds the bilingual five-star name shown for a bare item ID', () => {
+  const shenhe = draw('1', { itemId: '10000063' })
+  for (const query of ['申鹤', 'shen', '10000063']) {
+    assert.deepEqual(filterHistory([shenhe], game, { ...defaults, query }), [shenhe])
+  }
+})

@@ -3,6 +3,7 @@ import zh from '../../locale/zh.json' with { type: 'json' }
 import { poolGroup, type Account, type PlayerId, type UserProfile } from '../archive.js'
 import { GachaError } from '../bridge.js'
 import type { Game, Page } from '../preferences.js'
+import { fiveStarNames } from './items.js'
 
 const english = { ...en.ui, panelTitle: en.meta.title, panelDescription: en.meta.description }
 const chinese: typeof english = {
@@ -85,4 +86,15 @@ export function accountLabel(t: Translate, account: Pick<Account, 'alias' | 'uid
 
 export function errorLabel(t: Translate, error: unknown): string {
   return t(`error.${error instanceof GachaError ? error.code : 'unavailable'}`)
+}
+
+export function fiveStarName(t: Translate, game: Game, itemId: string): string {
+  const names = fiveStarNames(game, itemId)
+  return names ? t('charts.itemName', names) : t('history.itemId', { itemId })
+}
+
+export function featuredLabel(t: Translate, game: Game, featured: readonly string[]): string {
+  return t('charts.featured', {
+    items: featured.map((id) => fiveStarName(t, game, id)).join(' / '),
+  })
 }
