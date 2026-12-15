@@ -294,15 +294,15 @@ test('Client bundle requests only host platform modules and inlines its styleshe
   assert.match(code, /aria-modal/)
 })
 
-test('prepack rebuilds lib without replacing the watched Host paths', async (t) => {
-  const root = await mkdtemp(join(tmpdir(), 'gacha-prepack-'))
+test('prepare rebuilds lib without replacing the watched Host paths', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'gacha-prepare-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const output = join(root, 'lib')
   const host = join(output, 'host')
   const entry = join(host, 'index.js')
   const obsolete = join(host, 'obsolete.js')
   const dependencies = join(root, 'node_modules')
-  const script = join(root, 'scripts/prepack.mjs')
+  const script = join(root, 'scripts/prepare.mjs')
   await Promise.all([
     mkdir(host, { recursive: true }),
     mkdir(join(root, 'src/host'), { recursive: true }),
@@ -310,7 +310,7 @@ test('prepack rebuilds lib without replacing the watched Host paths', async (t) 
     mkdir(dependencies),
   ])
   await Promise.all([
-    copyFile(join(repositoryRoot, 'scripts/prepack.mjs'), script),
+    copyFile(join(repositoryRoot, 'scripts/prepare.mjs'), script),
     symlink(
       join(repositoryRoot, 'node_modules/typescript'),
       join(dependencies, 'typescript'),

@@ -2,6 +2,7 @@ node_modules/
 lib/
 /.vite-client-*/
 /.pack-build-*/
+/*.tgz
 coverage/
 *.tsbuildinfo
 .DS_Store

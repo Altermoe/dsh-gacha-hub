@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Gacha Hub",
-    "description": "Manage Genshin Impact and Honkai: Star Rail draw history, view stats, and import or export UIGF files."
+    "description": "Import and export UIGF files, search pulls across accounts, and chart featured 5-star results in Genshin Impact and Honkai: Star Rail."
   },
   "ui": {
     "overview": "Overview",

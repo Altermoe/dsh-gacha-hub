@@ -185,8 +185,10 @@ TypeScript 使用 NodeNext ESM 解析。`tsconfig.json` 检查源码、测试和
 `lib/client.js`，React 与 `react-dom` 由 DSH Web 的平台模块表提供，Radix 原语按需打进插件自己的
 Client 产物。Vite dev 成功重建后更新链接下的 Client 产物，DSH 接手已打开页面上的插件替换。`package.json` 导出 Host、Client 和请求服务入口，以及插件 patch、语言和图标资源。
 
-`lib/` 是生成物，不提交到 Git。`prepack` 在临时目录构建后原地更新 `lib/` 并移除过期产物，保留 DSH Host
-对目录和现有文件的监听。`files` 白名单控制发布内容。
+`lib/` 是生成物，不提交到 Git。安装源码依赖和执行 `pnpm pack` 时，`prepare` 在临时目录构建后原地更新
+`lib/` 并移除过期产物，保留 DSH Host 对目录和现有文件的监听。发布前 `prepublishOnly` 检查 Git 索引中
+私有文件的加密标头并运行完整检查。`files` 白名单保留双语 README、市场图标和截图，排除私有适配器。
+市场条目草稿和发版步骤见[发布和收录清单](market/README.md)。
 
 ## 质量保障
 

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Gacha Hub",
-    "description": "管理原神和崩铁的抽卡记录，查看统计，并导入或导出 UIGF 文件。"
+    "description": "导入和导出 UIGF 文件，跨账号查询《原神》和《崩坏：星穹铁道》的抽卡记录，查看活动池五星出货统计。"
   },
   "ui": {
     "overview": "总览",

@@ -1,9 +1,30 @@
 {
   "name": "dsh-gacha-hub",
   "version": "0.1.0",
-  "description": "A gacha hub plugin for DeepSeek Harness.",
-  "private": true,
+  "description": "Track Genshin Impact and Honkai: Star Rail pulls in DeepSeek Harness with UIGF import and export, multi-account history and banner charts.",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "gacha",
+    "genshin-impact",
+    "honkai-star-rail",
+    "uigf"
+  ],
+  "homepage": "https://github.com/Altermoe/dsh-gacha-hub#readme",
+  "bugs": {
+    "url": "https://github.com/Altermoe/dsh-gacha-hub/issues"
+  },
   "license": "MIT",
+  "author": "Altermoe",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Altermoe/dsh-gacha-hub.git"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "icon": "assets/icon-180.png",
   "type": "module",
   "main": "./lib/index.js",
   "types": "./lib/index.d.ts",
@@ -27,11 +48,15 @@
     "assets/banners",
     "assets/draw-items",
     "assets/game-icons",
+    "assets/icon-180.png",
     "login/LICENSE.TeyvatGuide",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
+    "screenshots.json",
+    "docs/preview-*.png",
     "README.md",
+    "README.zh.md",
     "LICENSE"
   ],
   "engines": {
@@ -54,8 +79,8 @@
     "banners:sync": "node scripts/sync-banner-items.mjs && node scripts/sync-genshin-banners.mjs && node scripts/sync-star-rail-banners.mjs",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build",
     "commit": "node scripts/commit.mjs",
-    "prepare": "husky",
-    "prepack": "node scripts/prepack.mjs"
+    "prepare": "husky && node scripts/prepare.mjs",
+    "prepublishOnly": "node scripts/check-login-blobs.mjs && pnpm run check"
   },
   "dependencies": {
     "@deepseek-ai/schemastery": "3.20.0-alpha.1",
