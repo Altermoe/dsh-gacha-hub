@@ -1,20 +1,31 @@
 import genshin from '../../assets/banners/genshin.json' with { type: 'json' }
 import starRail from '../../assets/banners/star-rail.json' with { type: 'json' }
-import type { Account } from '../archive.js'
+import { poolGroup, type Account } from '../archive.js'
 import type { Game } from '../preferences.js'
 import type { Draw } from './view.js'
 
 interface Period {
+  version: string
   start: string
   end: string
+  imageUrl?: string
   pools: Readonly<Partial<Record<string, readonly string[]>>>
   gachaIds?: Readonly<Partial<Record<string, string>>>
 }
 
+export interface BannerPeriod extends Period {
+  id: string
+}
+
 export interface Banner {
-  start: string
-  end: string
+  period: BannerPeriod
   featured: readonly string[]
+}
+
+export function periodFeatured(period: BannerPeriod, game: Game, pool: string) {
+  return Object.entries(period.pools).flatMap(([code, items]) =>
+    poolGroup(game, code) === pool ? (items ?? []) : [],
+  )
 }
 
 // UIGF's offset describes the imported timestamps. Server-local rotations
@@ -34,7 +45,7 @@ function boundary(timestamp: string) {
 
 function indexPeriods(periods: readonly Period[]) {
   return periods.map((period) => ({
-    ...period,
+    period: { ...period, id: `${period.start}/${period.end}` },
     opens: boundary(period.start),
     closes: boundary(period.end),
   }))
@@ -56,9 +67,9 @@ export function matchBanner({ account, pool, time, gachaId }: Draw): Banner | un
   if (!Number.isFinite(at)) return
   const offset = serverOffset(account)
   let match: Banner | undefined
-  for (const period of schedules[account.game]) {
+  for (const { period, opens, closes } of schedules[account.game]) {
     const items = period.pools[pool]
-    if (!items || at < period.opens(offset) || at > period.closes(offset)) continue
+    if (!items || at < opens(offset) || at > closes(offset)) continue
     let featured = items
     if (period.gachaIds) {
       if (gachaId) {
@@ -71,7 +82,7 @@ export function matchBanner({ account, pool, time, gachaId }: Draw): Banner | un
       }
     }
     if (match) return
-    match = { start: period.start, end: period.end, featured }
+    match = { period, featured }
   }
   return match
 }

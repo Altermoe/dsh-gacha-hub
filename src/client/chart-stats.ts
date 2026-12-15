@@ -1,5 +1,5 @@
 import { poolGroup } from '../archive.js'
-import { isEventPool, matchBanner, type Banner } from './banners.js'
+import { isEventPool, matchBanner, type Banner, type BannerPeriod } from './banners.js'
 import { fiveStarId, knownItemId } from './items.js'
 import { compareNewestDraws, type Draw } from './view.js'
 
@@ -50,6 +50,27 @@ function outcomeFor(draw: Draw, banner: Banner | undefined, next: Streak['next']
 
 export function lossRate({ won, lost }: PoolStats): number | undefined {
   return won + lost ? lost / (won + lost) : undefined
+}
+
+/** Keep the full pool's periods available even when a period has no losses. */
+export function filterTimeline(
+  results: readonly EventResult[],
+  periodId: string,
+  onlyLosses: boolean,
+) {
+  const periods = new Map<string, BannerPeriod>()
+  for (const { banner } of results) {
+    if (banner) periods.set(banner.period.id, banner.period)
+  }
+  const selected = periods.get(periodId)
+  return {
+    periods: [...periods.values()].sort((a, b) => b.id.localeCompare(a.id)),
+    selected,
+    results: results.filter(
+      ({ banner, outcome }) =>
+        (!selected || banner?.period.id === selected.id) && (!onlyLosses || outcome === 'lost'),
+    ),
+  }
 }
 
 /** Summarize one game's selected accounts without changing the archive or display order. */

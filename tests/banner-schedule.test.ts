@@ -32,7 +32,8 @@ test('every scheduled five-star has a bilingual name and belongs to an event poo
       assert.equal(itemIdByName(game, zh), id)
       assert.equal(itemIdByName(game, en), id)
     }
-    for (const { start, end, pools } of schedule) {
+    for (const { version, start, end, pools } of schedule) {
+      assert.match(version, /^\d+\.\d+$/, start)
       assert.ok(Date.parse(start) < Date.parse(end), start)
       for (const [pool, ids] of Object.entries(pools)) {
         assert.ok(isEventPool(game, pool), pool)
@@ -45,6 +46,22 @@ test('every scheduled five-star has a bilingual name and belongs to an event poo
       }
     }
   }
+})
+
+test('split schedules and long-running collaborations retain their opening version', () => {
+  const split = genshin.filter(({ start }) => start.startsWith('2021-02-03'))
+  assert.deepEqual(
+    split.map(({ version }) => version),
+    ['1.3', '1.3'],
+  )
+  assert.equal(genshin.find(({ start }) => start.startsWith('2026-12-16'))?.version, '7.3')
+
+  const versionFor = (id: string) =>
+    starRail.find(({ gachaIds }) => Object.hasOwn(gachaIds, id))?.version
+  assert.equal(versionFor('5001'), '3.4')
+  assert.equal(versionFor('5004'), '4.4')
+  assert.equal(versionFor('2142'), '4.7')
+  assert.equal(versionFor('2146'), '4.7')
 })
 
 test('Star Rail banner IDs are unique and map exactly to the featured items in each pool', () => {

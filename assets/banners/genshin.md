@@ -1,7 +1,7 @@
 # 原神五星活动祈愿排期
 
 `genshin.json` 从 [Snap.Metadata 的祈愿记录](https://github.com/DGP-Studio/Snap.Metadata/blob/2a835bc5a438480c8bb0b04902f01a9bdd070509/Genshin/CHS/GachaEvent.json)
-提取活动起止时间、祈愿类型和五星 UP 物品 ID。首份快照覆盖 1.0 至 7.2，额外按
+提取开池版本号（`Version`）、活动起止时间、祈愿类型和五星 UP 物品 ID。首份快照覆盖 1.0 至 7.2，额外按
 [7.3 第一期官方公告](https://www.hoyolab.com/article/47788145) 和
 [更新维护预告](https://genshin.hoyoverse.com/zh-tw/news/detail/168312) 补至 2027-01-05。
 新增物品 ID 来自 Yatta 的[角色](https://gi.yatta.moe/api/v2/en/avatar?v=7.3)和[武器](https://gi.yatta.moe/api/v2/en/weapon?v=7.3)目录。

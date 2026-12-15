@@ -1,6 +1,13 @@
 import { useState } from 'react'
 import type { Game } from '../preferences.js'
-import { lossRate, pityLimit, type EventResult, type PoolStats } from './chart-stats.js'
+import { periodFeatured, type BannerPeriod } from './banners.js'
+import {
+  filterTimeline,
+  lossRate,
+  pityLimit,
+  type EventResult,
+  type PoolStats,
+} from './chart-stats.js'
 import {
   accountLabel,
   featuredLabel,
@@ -14,8 +21,10 @@ import { paginateHistory } from './history.js'
 import { resolveDrawItemIcon } from './item-icons.js'
 import { Card } from './ui/Card.js'
 import { Checkbox } from './ui/Checkbox.js'
+import { Select } from './ui/Select.js'
 
 const drawDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'short' })
+const allPeriods = 'all'
 
 export const formatRate = new Intl.NumberFormat('en', {
   style: 'percent',
@@ -87,6 +96,30 @@ export function LossRates({ t, game, pools }: ChartProps) {
   )
 }
 
+function periodRange({ start, end }: BannerPeriod) {
+  return `${start.slice(0, 10)} – ${end.slice(0, 10)}`
+}
+
+function periodOption(t: Translate, game: Game, pool: string, period: BannerPeriod) {
+  const version = t('charts.version', { version: period.version })
+  const names = periodFeatured(period, game, pool)
+    .map((id) => fiveStarName(t, game, id))
+    .join(' / ')
+  const range = periodRange(period)
+  return {
+    value: period.id,
+    label: `${version} · ${names} · ${range}`,
+    content: (
+      <span className="grid min-w-0 tabular-nums">
+        <span className="truncate font-semibold">
+          {version} · {names}
+        </span>
+        <span className="text-xs text-soft">{range}</span>
+      </span>
+    ),
+  }
+}
+
 function EventRow({
   t,
   result,
@@ -141,7 +174,8 @@ function EventRow({
           {showAccount && <span>{accountLabel(t, account)}</span>}
           {banner && (
             <span className="tabular-nums">
-              {banner.start.slice(0, 10)} – {banner.end.slice(0, 10)}
+              {t('charts.version', { version: banner.period.version })} ·{' '}
+              {periodRange(banner.period)}
             </span>
           )}
         </div>
@@ -161,19 +195,18 @@ export function EventTimeline({
   pageSize: number
 }) {
   const [selection, setSelection] = useState<string>()
+  const [periodId, setPeriodId] = useState(allPeriods)
   const [onlyLosses, setOnlyLosses] = useState(false)
   const [requestedPage, setPage] = useState(1)
   const current = pools.find(({ pool }) => pool === selection) ?? pools[0]
   if (!current) return null
   const cap = pityLimit(current.pool)
-  const results = onlyLosses
-    ? current.results.filter(({ outcome }) => outcome === 'lost')
-    : current.results
+  const { periods, selected, results } = filterTimeline(current.results, periodId, onlyLosses)
   const { items, page, pageCount } = paginateHistory(results, requestedPage, pageSize)
 
   return (
     <Card title={t('charts.timeline')}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <div className="gh-filters" role="group" aria-label={t('history.pool')}>
           {pools.map(({ pool }) => (
             <button
@@ -183,6 +216,7 @@ export function EventTimeline({
               aria-pressed={pool === current.pool}
               onClick={() => {
                 setSelection(pool)
+                if (pool !== current.pool) setPeriodId(allPeriods)
                 setPage(1)
               }}
             >
@@ -190,16 +224,34 @@ export function EventTimeline({
             </button>
           ))}
         </div>
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm">
-          <Checkbox
-            checked={onlyLosses}
-            onChange={(checked) => {
-              setOnlyLosses(checked)
+        <div className="ml-auto flex max-w-[31rem] flex-1 basis-[20rem] flex-wrap items-center gap-2">
+          <Select
+            detailed
+            ariaLabel={t('charts.period')}
+            className="flex-1 basis-[12rem]"
+            disabled={periods.length === 0}
+            value={selected?.id ?? allPeriods}
+            options={[
+              { value: allPeriods, label: t('charts.allPeriods') },
+              ...periods.map((period) => periodOption(t, game, current.pool, period)),
+            ]}
+            onChange={(value) => {
+              setSelection(current.pool)
+              setPeriodId(value)
               setPage(1)
             }}
           />
-          {t('charts.onlyLosses')}
-        </label>
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-sm">
+            <Checkbox
+              checked={onlyLosses}
+              onChange={(checked) => {
+                setOnlyLosses(checked)
+                setPage(1)
+              }}
+            />
+            {t('charts.onlyLosses')}
+          </label>
+        </div>
       </div>
       <p className="gh-muted">{t('charts.distance', { cap })}</p>
       {items.length === 0 && (

@@ -53,7 +53,8 @@ for (const [table] of history.matchAll(/<table class="wikitable sr-gacha-box".*?
   assert(start < end && end <= through, `Unexpected dates: ${range}`)
 
   const key = `${start}/${end}`
-  const period = periods.get(key) ?? { start, end, pools: {}, gachaIds: {} }
+  const period = periods.get(key) ?? { version, start, end, pools: {}, gachaIds: {} }
+  assert.equal(period.version, version, `Conflicting Star Rail versions at ${key}`)
   periods.set(key, period)
   const names = [...featured.matchAll(/<img alt="([^"]+)"/g)]
   assert(names.length, `No featured items in ${phase}`)

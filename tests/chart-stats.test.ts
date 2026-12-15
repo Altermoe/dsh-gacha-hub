@@ -3,7 +3,8 @@ import { createRequire } from 'node:module'
 import test from 'node:test'
 import { createElement, type ReactElement } from 'react'
 import { accountId, type Account, type DrawRecord } from '../src/archive.js'
-import { lossRate, summarizeGame } from '../src/client/chart-stats.js'
+import { periodFeatured } from '../src/client/banners.js'
+import { filterTimeline, lossRate, summarizeGame } from '../src/client/chart-stats.js'
 import { dictionaries, type Translate } from '../src/client/copy.js'
 import { GameCharts, GameDetails } from '../src/client/Dashboard.js'
 import { getDraws } from '../src/client/view.js'
@@ -81,6 +82,73 @@ test('uses period-specific rate-ups even for Keqing and accepts either featured 
   assert.equal(lossRate(character), 0.5)
   assert.equal(lossRate(weapon), 0)
   assert.equal(weapon.won, 2)
+})
+
+test('timeline filters share a period across character pools and preserve cross-period pity', () => {
+  const time = '2022-01-26T00:00:00Z'
+  const [row] = summarizeGame(
+    getDraws([
+      account([
+        wish(1, '10000035'),
+        wish(2, '11401', { rank: '4' }),
+        wish(3, '10000037', { time, pool: '400' }),
+        wish(4, '10000030', { time }),
+        wish(5, '10000035', { time: '2019-01-01T00:00:00Z' }),
+      ]),
+    ]),
+  ).pools
+  assert.ok(row)
+  const all = filterTimeline(row.results, 'all', false)
+  assert.deepEqual(all.results, row.results)
+  assert.equal(all.results.length, 4)
+  assert.equal(all.selected, undefined)
+  assert.deepEqual(
+    all.periods.map(({ version, start }) => [version, start.slice(0, 10)]),
+    [
+      ['2.4', '2022-01-25'],
+      ['2.4', '2022-01-05'],
+    ],
+  )
+  const [latest, earlier] = all.periods
+  assert.ok(latest && earlier)
+  assert.deepEqual(periodFeatured(latest, 'genshin', row.pool), ['10000030', '10000037'])
+  const filtered = filterTimeline(row.results, latest.id, false)
+  assert.equal(filtered.selected, latest)
+  assert.deepEqual(
+    filtered.results.map(({ outcome, pulls }) => [outcome, pulls]),
+    [
+      ['won', 1],
+      ['guaranteed', 2],
+    ],
+  )
+  const losses = filterTimeline(row.results, latest.id, true)
+  assert.deepEqual(losses.periods, all.periods)
+  assert.deepEqual(losses.results, [])
+  assert.equal(filterTimeline(row.results, earlier.id, true).results.length, 1)
+  assert.deepEqual(filterTimeline(row.results, 'stale', false), all)
+})
+
+test('timeline distinguishes overlapping Star Rail periods by both boundaries, including reruns', () => {
+  const [row] = summarizeGame(
+    getDraws([
+      account(
+        [
+          wish(1, '1506', { pool: '11', gachaId: '2143', time: '2026-11-12T00:00:00Z' }),
+          wish(2, '1511', { pool: '11', gachaId: '2142', time: '2026-12-03T00:00:00Z' }),
+          wish(3, '1308', { pool: '11', gachaId: '2146', time: '2026-12-03T00:00:00Z' }),
+        ],
+        'star-rail',
+      ),
+    ]),
+  ).pools
+  assert.ok(row)
+  const { periods } = filterTimeline(row.results, 'all', false)
+  assert.equal(periods.length, 3)
+  for (const period of periods) {
+    const { results } = filterTimeline(row.results, period.id, false)
+    assert.equal(results.length, 1)
+    assert.equal(results[0]?.draw.itemId, periodFeatured(period, 'star-rail', row.pool)[0])
+  }
 })
 
 test('Star Rail uses the selected Warp ID, including concurrent off-banner options and collaborations', () => {
@@ -198,6 +266,11 @@ test('localized charts expose samples, gaps, interval pagination and the same ra
     )
     assert.ok(charts.includes(t('charts.guaranteed')))
     assert.ok(charts.includes(t('charts.pages')))
+    assert.ok(charts.includes(`aria-label="${t('charts.period')}"`))
+    assert.ok(charts.includes(t('charts.allPeriods')))
+    assert.ok(
+      charts.includes(`${t('charts.version', { version: '2.4' })} · 2022-01-05 – 2022-01-25`),
+    )
     assert.ok(charts.includes(t('charts.onlyLosses')))
     const unknown = renderToStaticMarkup(
       createElement(GameCharts, {
